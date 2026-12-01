@@ -514,3 +514,14 @@ export function playlistFailure(err) {
   const text = FAILURE_TEXT[kind] ?? 'Something went wrong before the playlist was made, so nothing was created. You can try again.';
   return { kind, heading: 'No playlist was made', text, announce: `No playlist was made. ${text}` };
 }
+
+/**
+ * Whether a Spotify failure kind means the login in memory cannot be used again: 'auth' (401, expired or revoked) and
+ * 'forbidden' (403, the same token will be refused every time). The caller then clears it, so the next attempt goes
+ * through a fresh login.
+ * @param {string|undefined|null} kind
+ * @returns {boolean}
+ */
+export function loginIsDead(kind) {
+  return kind === 'auth' || kind === 'forbidden';
+}

@@ -21,7 +21,7 @@ import { PLATFORM_LABELS } from './core/links.js';
 import {
   MANUAL_SOURCES, addByName, addSuggestion, computeResults, diagnostics, formatCount, importSummaryText, libraryCount, poolChips, resolveName,
   sharePicks, shareUrl, sharedFromHash, suggestions, useRelativeBands, validExamples,
-  playlistFailure, playlistIntro, playlistOutcome, playlistProgressText,
+  loginIsDead, playlistFailure, playlistIntro, playlistOutcome, playlistProgressText,
 } from './app/state.js';
 import { clearAuth, completeAuth, cryptoAvailable, getAccessToken, hasScopes, startAuth, CryptoNotSupportedError, PLAYLIST_SCOPE } from './auth.js';
 import { createApi, spotifySource, SOURCE_ID as SPOTIFY } from './sources/spotify.js';
@@ -175,7 +175,8 @@ function showNoData(name) {
 function setPool(next, { save = true, announceChange = true } = {}) {
   app.pool = next;
   if (save) store.savePool(next);
-  if (!next.entries.length && !app.playlistBusy) closePlaylistPanel();
+  // The outcome (with the link to the playlist just made) stays until the visitor closes it, even if the picks go.
+  if (!next.entries.length && !app.playlistBusy && el.playlistDone.hidden) closePlaylistPanel();
   renderPool();
   // Recommendations need the similarity index. It is lazy, so any path that fills the pool (typing, a chip,
   // a Spotify import arriving on a fresh /callback page load) must make sure it is on its way.
@@ -396,8 +397,14 @@ function setImportStatus(text, progress) {
   el.pool.hidden = false;
 }
 
+/** A library import and a playlist never run together: the playlist controls are off while one is reading. */
+function setImporting(importing) {
+  app.importing = importing;
+  for (const b of [el.playlistBtn, el.playlistContinue]) b.disabled = importing || app.playlistBusy;
+}
+
 async function runImport() {
-  app.importing = true;
+  setImporting(true);
   // Start loading the similarity index alongside the library, so results are complete when the import ends.
   ensureSimilarity();
   renderPool();
@@ -407,12 +414,13 @@ async function runImport() {
       if (p.phase === 'liked') setImportStatus(`Reading your library… ${formatCount(p.done)} of ${formatCount(p.total)} songs`, p);
       else setImportStatus('Reading your top and followed artists…');
     });
-    app.importing = false;
+    setImporting(false);
     setPool(addBatch(clearSource(app.pool, SPOTIFY), SPOTIFY, items));
     setImportStatus(importSummaryText({ count: libraryCount(app.pool, SPOTIFY), songs, missing }));
   } catch (err) {
-    app.importing = false;
+    setImporting(false);
     log.error('Spotify import failed:', err.message);
+    if (err.kind === 'auth') clearAuth(); // the dead token must not be reused by Refresh
     renderPool();
     setImportStatus(err.kind === 'auth' ? 'Your Spotify login has expired. Use Refresh to connect again.' : err.message || 'Reading your Spotify library failed. Please try again.');
   }
@@ -502,7 +510,7 @@ function openPlaylistIntro({ focus = true } = {}) {
 }
 
 function onPlaylistButton() {
-  if (app.playlistBusy || !app.lineup) return;
+  if (app.playlistBusy || app.importing || !app.lineup) return;
   if (playlistIntroOpen()) closePlaylistPanel();
   else openPlaylistIntro({ focus: true });
 }
@@ -517,6 +525,10 @@ function showPlaylistError(message) {
 async function onPlaylistSubmit(e) {
   e.preventDefault();
   if (app.playlistBusy) return;
+  if (app.importing) {
+    el.playlistError.textContent = 'Your Spotify library is being read. Wait for it to finish, then make the playlist.';
+    return;
+  }
   el.playlistError.textContent = '';
   el.playlistClientIdError.textContent = '';
   const plan = currentPlan();
@@ -599,7 +611,8 @@ const warnBeforeLeaving = (e) => {
  */
 function setPlaylistBusy(busy) {
   app.playlistBusy = busy;
-  for (const b of [el.playlistBtn, el.playlistContinue, el.forgetBtn, el.forgetFooter]) b.disabled = busy;
+  for (const b of [el.playlistBtn, el.playlistContinue]) b.disabled = busy || app.importing;
+  for (const b of [el.forgetBtn, el.forgetFooter]) b.disabled = busy;
   if (busy) window.addEventListener('beforeunload', warnBeforeLeaving);
   else window.removeEventListener('beforeunload', warnBeforeLeaving);
 }
@@ -625,7 +638,7 @@ async function makePlaylist(onProgress) {
  * when the token is still there. Never two at once: the busy flag is set before the first await.
  */
 async function runPlaylist() {
-  if (app.playlistBusy) return;
+  if (app.playlistBusy || app.importing) return;
   setPlaylistBusy(true); // first, before any await
   const starting = playlistProgressText({});
   showPlaylistProgress(starting);
@@ -645,7 +658,7 @@ async function runPlaylist() {
     outcome = await makePlaylist(onProgress);
   } catch (err) {
     log.error('Playlist failed:', err?.message);
-    if (err?.kind === 'auth') clearAuth();
+    if (loginIsDead(err?.kind)) clearAuth(); // the next attempt goes through a login and shows the Client ID area
     outcome = { failure: err };
   }
   setPlaylistBusy(false);
@@ -661,6 +674,7 @@ async function runPlaylist() {
     return;
   }
   const vm = playlistOutcome(outcome.result, { beyondCap: outcome.beyondCap });
+  if (loginIsDead(outcome.result?.error?.cause)) clearAuth(); // adding stopped on a 401/403: this token cannot go on
   if (vm.status !== 'empty') app.playlistMade = true; // made, or may have been
   app.playlistVm = vm;
   const heading = renderPlaylistOutcome(el.playlistResult, vm, { lineup: app.lineup, service: app.service });

@@ -8,7 +8,7 @@ import {
   reasonText, resolveName, sharePicks, shareUrl, sharedFromHash, signalLabel, similarFor, suggestions,
   useRelativeBands, validExamples, LARGE_POOL, RELATIVE_STRONG,
   playlistIntro, playlistProgressText, leftOutGroups, searchStopText, releasesStopText, playlistOutcome, playlistFailure,
-  PLAYLIST_VISIBILITY_NOTE, beyondCapText,
+  PLAYLIST_VISIBILITY_NOTE, beyondCapText, loginIsDead,
 } from '../src/app/state.js';
 
 const lineup = prepareLineup({
@@ -509,5 +509,15 @@ describe('playlist wording: hard rules', () => {
   });
   it('the visibility note says how to make it private', () => {
     expect(PLAYLIST_VISIBILITY_NOTE).toBe('Spotify labels this playlist “Public Playlist”, and anyone who has its link can open it. It is not shown on your profile. To change that, open it in Spotify, open its ••• menu and choose Make private.');
+  });
+});
+
+describe('loginIsDead', () => {
+  it('is true for the failures a retry with the same token cannot fix', () => {
+    expect(loginIsDead('auth')).toBe(true);
+    expect(loginIsDead('forbidden')).toBe(true);
+  });
+  it('is false for everything else', () => {
+    for (const kind of ['rate', 'quota', 'http', 'network', 'data', undefined, null]) expect(loginIsDead(kind)).toBe(false);
   });
 });
