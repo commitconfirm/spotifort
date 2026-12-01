@@ -28,7 +28,7 @@ function stubBrowser({ search = '' } = {}) {
 const tokenFetch = (body) => vi.fn(async () => ({ ok: true, json: async () => body }));
 
 /** Start a login, then come back to /callback with the state Spotify returns. */
-async function roundTrip(purpose, { tokenBody = { access_token: 'tok' }, returned } = {}) {
+async function roundTrip(purpose, { tokenBody = { access_token: 'tok' }, returned, fetchImpl } = {}) {
   const first = stubBrowser();
   await startAuth(CLIENT, purpose);
   const url = new URL(first.clicked[0]);
@@ -36,7 +36,7 @@ async function roundTrip(purpose, { tokenBody = { access_token: 'tok' }, returne
   const saved = new Map(first.store);
   const back = stubBrowser({ search: `?code=c&state=${encodeURIComponent(returned ?? state)}` });
   for (const [k, v] of saved) back.store.set(k, v);
-  vi.stubGlobal('fetch', tokenFetch(tokenBody));
+  vi.stubGlobal('fetch', fetchImpl ?? tokenFetch(tokenBody));
   return { url, state, back, result: completeAuth(CLIENT) };
 }
 
@@ -111,26 +111,62 @@ describe('completeAuth', () => {
     const lib = await roundTrip('library', { returned: 'forged.playlist' });
     await expect(lib.result).rejects.toMatchObject({ purpose: 'library' });
   });
-  it('access_denied words the message by the stored purpose', async () => {
+  /** Start a login, then come back to /callback with an error response carrying `state` (default: the right one). */
+  async function errorRoundTrip(purpose, error, { returned } = {}) {
+    const first = stubBrowser();
+    await startAuth(CLIENT, purpose);
+    const state = new URL(first.clicked[0]).searchParams.get('state');
+    const saved = new Map(first.store);
+    const back = stubBrowser({ search: `?error=${error}&state=${encodeURIComponent(returned ?? state)}` });
+    for (const [k, v] of saved) back.store.set(k, v);
+    return back;
+  }
+  it('access_denied words the message by the stored purpose, and removes both stored values', async () => {
     for (const [purpose, message] of [
       ['playlist', 'Spotify access was not allowed, so no playlist was made.'],
       ['library', 'Spotify access was not allowed, so nothing was imported.'],
     ]) {
-      const first = stubBrowser();
-      await startAuth(CLIENT, purpose);
-      const saved = new Map(first.store);
-      const back = stubBrowser({ search: '?error=access_denied' });
-      for (const [k, v] of saved) back.store.set(k, v);
+      const back = await errorRoundTrip(purpose, 'access_denied');
       await expect(completeAuth(CLIENT)).rejects.toMatchObject({ purpose, message });
       expect(back.replaceState).toHaveBeenCalledWith(null, 't', '/');
+      expect(back.store.size).toBe(0);
     }
   });
-  it('an error with no stored state carries purpose null; an old-format state counts as a library login', async () => {
-    stubBrowser({ search: '?error=access_denied' });
-    await expect(completeAuth(CLIENT)).rejects.toMatchObject({ purpose: null, message: 'Spotify access was not allowed, so nothing was imported.' });
-    const back = stubBrowser({ search: '?error=access_denied' });
-    back.store.set('spotifort_oauth_state', 'OLDSTATEwithoutpurpose0123456789');
-    await expect(completeAuth(CLIENT)).rejects.toMatchObject({ purpose: 'library' });
+  it('an error response with a wrong or missing state is unverified: the login in progress stays, nothing is logged from the URL', async () => {
+    const back = await errorRoundTrip('playlist', 'access_denied', { returned: 'forged.playlist' });
+    await expect(completeAuth(CLIENT)).rejects.toMatchObject({ purpose: 'playlist', message: 'The login could not be verified. Please connect again from this page.' });
+    expect(back.store.size).toBe(2);
+    expect(back.replaceState).toHaveBeenCalledWith(null, 't', '/');
+    const bare = stubBrowser({ search: '?error=access_denied' }); // no state at all, nothing stored
+    await expect(completeAuth(CLIENT)).rejects.toMatchObject({ purpose: null, message: 'The login could not be verified. Please connect again from this page.' });
+    expect(bare.replaceState).toHaveBeenCalled();
+  });
+  it('never logs the raw error value from the address bar', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await errorRoundTrip('library', 'evil%3Cb%3Etext');
+      await expect(completeAuth(CLIENT)).rejects.toMatchObject({ message: 'Spotify could not complete the login. Please try again.' });
+      expect(spy).toHaveBeenCalled();
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/evil/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('cleans the URL before the token request starts', async () => {
+    let cleanedBeforeFetch = false;
+    const fetchImpl = vi.fn(async () => {
+      cleanedBeforeFetch = window.history.replaceState.mock.calls.length > 0;
+      return { ok: true, json: async () => ({ access_token: 'tok' }) };
+    });
+    const { result } = await roundTrip('library', { fetchImpl });
+    await result;
+    expect(cleanedBeforeFetch).toBe(true);
+  });
+  it('still cleans the URL when the token request fails', async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: false, json: async () => ({ error: 'invalid_grant' }) }));
+    const { back, result } = await roundTrip('library', { fetchImpl });
+    await expect(result).rejects.toMatchObject({ purpose: 'library' });
+    expect(back.replaceState).toHaveBeenCalledTimes(1);
   });
   it('returns null when this is not a callback', async () => {
     stubBrowser();

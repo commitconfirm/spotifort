@@ -134,40 +134,37 @@ export async function completeAuth(clientId) {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const error = params.get('error');
-  const cleanUrl = () => window.history.replaceState(null, document.title, '/');
   if (!code && !error) return null;
+  // The code and state must not sit in the address bar (history, shared screens) while the token request runs:
+  // read them above, clean the URL now. This is the only clean-up, so every path below has it.
+  window.history.replaceState(null, document.title, '/');
 
   const storedState = sessionStorage.getItem(STATE_KEY);
   const errorPurpose = storedState ? purposeFromState(storedState) : null;
   const fail = (message, options) => Object.assign(new Error(message, options), { purpose: errorPurpose });
 
-  if (error) {
-    log.error('Spotify auth error:', error);
-    sessionStorage.removeItem(STATE_KEY);
-    cleanUrl();
-    if (error !== 'access_denied') throw fail('Spotify could not complete the login. Please try again.');
-    throw fail(errorPurpose === 'playlist' ? 'Spotify access was not allowed, so no playlist was made.' : 'Spotify access was not allowed, so nothing was imported.');
-  }
-
-  // Verify state before touching the verifier: on a mismatch both stay, so a forged callback cannot break a login in progress.
+  // Verify state first, on error responses too (Spotify returns it with them). On a mismatch both stored values stay,
+  // so a forged callback cannot break a login in progress; error and code callbacks are treated the same way.
   const returnedState = params.get('state');
   if (!statesMatch(storedState, returnedState)) {
     log.error('OAuth state missing or mismatched — rejecting callback');
-    cleanUrl();
     throw fail('The login could not be verified. Please connect again from this page.');
   }
   sessionStorage.removeItem(STATE_KEY);
   const purpose = purposeFromState(returnedState);
 
-  if (!clientId) {
-    cleanUrl();
-    throw fail('Your Client ID was lost during the login. Please enter it and connect again.');
+  if (error) {
+    sessionStorage.removeItem(VERIFIER_KEY);
+    log.error('Spotify auth error returned'); // a fixed string: the raw value comes from the address bar
+    if (error !== 'access_denied') throw fail('Spotify could not complete the login. Please try again.');
+    throw fail(purpose === 'playlist' ? 'Spotify access was not allowed, so no playlist was made.' : 'Spotify access was not allowed, so nothing was imported.');
   }
+
+  if (!clientId) throw fail('Your Client ID was lost during the login. Please enter it and connect again.');
   const codeVerifier = sessionStorage.getItem(VERIFIER_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);
   if (!codeVerifier) {
     log.warn('Code verifier not found — login interrupted');
-    cleanUrl();
     return null;
   }
 
@@ -192,8 +189,6 @@ export async function completeAuth(clientId) {
     if (err instanceof TypeError) throw fail('Could not reach Spotify. Check your connection and try again.', { cause: err });
     if (err && typeof err === 'object' && !('purpose' in err)) err.purpose = errorPurpose;
     throw err;
-  } finally {
-    cleanUrl();
   }
 }
 
