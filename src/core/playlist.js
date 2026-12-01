@@ -75,14 +75,17 @@ export function planEstimate(plan) {
   return { artists, tracks: artists * TRACKS_PER_ARTIST };
 }
 
+// "piano" is not a version word: it is part of real titles ("Nocturne (For Piano)", "Song (Piano Dreams)"), and
+// "Piano Version" is already caught by "version". Only a group or suffix that is just "Piano" counts (BARE_PIANO_RE).
 const VERSION_WORDS = [
   'feat', 'ft', 'featuring', 'with', 'acoustic', 'remix', 'remixed', 'mix', 'remaster', 'remastered', 'live', 'version',
   'edit', 'edited', 'sped up', 'slowed', 'reverb', 'demo', 'instrumental', 'mono', 'stereo', 'deluxe', 'bonus', 'single',
   'album', 'radio', 'extended', 'original', 're-recorded', 'rerecorded', 'stripped', 'session', 'sessions', 'unplugged',
-  'explicit', 'clean', 'piano', 'spotify singles', 'recorded at',
+  'explicit', 'clean', 'spotify singles', 'recorded at',
 ];
 // Whole words: not preceded or followed by a letter or digit. One alternation of literals, linear time.
 const VERSION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${VERSION_WORDS.map((w) => w.replace(/ /g, '\\s+')).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+const BARE_PIANO_RE = /^[\s([]*piano[\s)\]]*$/i;
 const GROUP_RE = /\([^()]*\)|\[[^[\]]*\]/g;
 const DASH_RE = / [-\u2013\u2014] /g;
 // A bare trailing featured credit: "Song feat. Bob", "Song featuring Bob". Not "ft" or "ft.": that is also Fort and
@@ -96,7 +99,7 @@ function stripVersions(title) {
   for (let guard = 0; guard < 10; guard++) {
     let changed = false;
     s = s.replace(GROUP_RE, (g) => {
-      if (VERSION_RE.test(g)) { changed = true; return ' '; }
+      if (VERSION_RE.test(g) || BARE_PIANO_RE.test(g)) { changed = true; return ' '; }
       return g;
     });
     // Only the last " - " separator starts a trailing suffix.
@@ -104,7 +107,7 @@ function stripVersions(title) {
     let len = 0;
     DASH_RE.lastIndex = 0;
     for (let m = DASH_RE.exec(s); m; m = DASH_RE.exec(s)) { last = m.index; len = m[0].length; }
-    if (last >= 0 && VERSION_RE.test(s.slice(last + len))) { s = s.slice(0, last); changed = true; }
+    if (last >= 0 && (VERSION_RE.test(s.slice(last + len)) || BARE_PIANO_RE.test(s.slice(last + len)))) { s = s.slice(0, last); changed = true; }
     // A featured credit with no brackets or dash, only when a title remains before it.
     const feat = FEAT_RE.exec(s);
     if (feat && s.slice(0, feat.index).trim()) { s = s.slice(0, feat.index); changed = true; }

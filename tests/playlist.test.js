@@ -129,6 +129,20 @@ describe('songKey / isVersionTitle', () => {
     expect(songKey('Livewire')).toBe('livewire');
     expect(songKey('Song (Withering)')).not.toBe(songKey('Song'));
   });
+  it('keeps different songs apart when "piano" is part of the title', () => {
+    expect(songKey('Song (Piano Dreams)')).not.toBe(songKey('Song'));
+    expect(songKey('Nocturne (For Piano)')).not.toBe(songKey('Nocturne'));
+    expect(isVersionTitle('Song (Piano Dreams)')).toBe(false);
+    expect(isVersionTitle('Nocturne (For Piano)')).toBe(false);
+  });
+  it('still collapses a piano version through "version", and the Spotify Singles and recorded-at decorations', () => {
+    expect(songKey('Song (Piano Version)')).toBe(songKey('Song'));
+    expect(songKey('Song (Piano)')).toBe(songKey('Song'));
+    expect(songKey('Song - Piano')).toBe(songKey('Song'));
+    expect(songKey('Song - Spotify Singles')).toBe(songKey('Song'));
+    expect(songKey('Song (Spotify Singles)')).toBe(songKey('Song'));
+    expect(songKey('Song (Recorded at Abbey Road Studios)')).toBe(songKey('Song'));
+  });
   it('never returns an empty key for a title that is all decoration', () => {
     expect(songKey('(Live)')).not.toBe('');
     expect(songKey('(Live)')).toBe('live');
@@ -471,5 +485,17 @@ describe('real lineup', () => {
       expect(realLineup.byN(p.n).unverified).not.toBe(true);
     }
     for (const l of plan.leftOut.filter((x) => x.reason === LEFT_OUT.UNVERIFIED)) expect(realLineup.byN(l.n).unverified).toBe(true);
+  });
+});
+
+describe('chooseOwnTracks: piano titles', () => {
+  const own = [{ id: 'A'.repeat(22) }];
+  const track = (id, name) => ({ id: id.repeat(22), name, artists: [{ id: own[0].id }] });
+  it('keeps "Song" and "Song (Piano Dreams)" as two tracks, and merges "Song (Piano Version)" into "Song"', () => {
+    const picks = chooseOwnTracks(
+      [track('1', 'Song'), track('2', 'Song (Piano Dreams)'), track('3', 'Song (Piano Version)')],
+      [own[0].id],
+    );
+    expect(picks.map((t) => t.name)).toEqual(['Song', 'Song (Piano Dreams)']);
   });
 });
