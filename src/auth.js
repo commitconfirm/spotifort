@@ -160,9 +160,9 @@ export async function completeAuth(clientId) {
     throw fail(purpose === 'playlist' ? 'Spotify access was not allowed, so no playlist was made.' : 'Spotify access was not allowed, so nothing was imported.');
   }
 
-  if (!clientId) throw fail('Your Client ID was lost during the login. Please enter it and connect again.');
   const codeVerifier = sessionStorage.getItem(VERIFIER_KEY);
-  sessionStorage.removeItem(VERIFIER_KEY);
+  sessionStorage.removeItem(VERIFIER_KEY); // state matched: this login is over whatever follows, so nothing stays behind
+  if (!clientId) throw fail('Your Client ID was lost during the login. Please enter it and connect again.');
   if (!codeVerifier) {
     log.warn('Code verifier not found — login interrupted');
     return null;

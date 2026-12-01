@@ -162,6 +162,16 @@ describe('completeAuth', () => {
     await result;
     expect(cleanedBeforeFetch).toBe(true);
   });
+  it('a lost Client ID ends the login: state and verifier are both removed, the URL is clean', async () => {
+    const first = stubBrowser();
+    await startAuth(CLIENT, 'library');
+    const state = new URL(first.clicked[0]).searchParams.get('state');
+    const back = stubBrowser({ search: `?code=c&state=${encodeURIComponent(state)}` });
+    for (const [k, v] of first.store) back.store.set(k, v);
+    await expect(completeAuth(null)).rejects.toMatchObject({ purpose: 'library', message: expect.stringContaining('Client ID was lost') });
+    expect(back.store.size).toBe(0);
+    expect(back.replaceState).toHaveBeenCalledTimes(1);
+  });
   it('still cleans the URL when the token request fails', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false, json: async () => ({ error: 'invalid_grant' }) }));
     const { back, result } = await roundTrip('library', { fetchImpl });
