@@ -39,7 +39,7 @@ describe('recommend', () => {
     // Delta: 0.1 is at the cutoff
     expect(recommendations.find((r) => r.name === 'Delta').score).toBeCloseTo(0.1);
   });
-  it('decay 1 is the undamped PR 2.4 product; a smaller decay lowers many-link scores but never a single link', () => {
+  it('decay 1 is the undamped original product; a smaller decay lowers many-link scores but never a single link', () => {
     const pool = addTyped(addTyped(emptyPool(), 'Outsider One'), 'Outsider Two');
     const at = (decay) => recommend(pool, lineup, sim, { decay }).recommendations.find((r) => r.name === 'Alpha').score;
     expect(at(1)).toBeCloseTo(0.75);

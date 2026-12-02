@@ -16,7 +16,7 @@ export const MANUAL_SOURCES = [SOURCE_TYPED, SOURCE_PICKED];
 export const LIBRARY_LABELS = { spotify: 'Spotify library' };
 
 /**
- * Large libraries saturate the absolute bands (docs/evaluation-2.5.md): with this many pool artists or more, and
+ * Large libraries saturate the absolute bands (seen with a 1,300-artist library): with this many pool artists or more, and
  * more than RELATIVE_STRONG results in the strong band, the bands are assigned by rank instead.
  */
 export const LARGE_POOL = 100;

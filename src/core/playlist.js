@@ -2,7 +2,7 @@
 // the caller does the I/O and passes data in. Decides who gets tracks (the plan), which tracks count as the
 // artist's own (not another artist with the same name), how versions of one song collapse, which releases are
 // the newest, and how the final list is cut into add requests. Written to survive malformed API data: junk is
-// skipped, never thrown on. See docs/PLAN-2027.md, "Playlist creation".
+// skipped, never thrown on.
 
 import { normalizeName } from './normalize.js';
 

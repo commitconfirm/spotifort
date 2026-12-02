@@ -90,7 +90,7 @@ export function checkHeaders(content) {
 
 /**
  * The app page must also be served for /callback (Cloudflare Pages maps /callback to callback.html), and the
- * build generates it from index.html; the Phase 1 lineup file must be gone.
+ * build generates it from index.html; the old lineup file must be gone.
  * @param {string|null} indexHtml
  * @param {string|null} callbackHtml
  * @param {boolean} legacyLineupsExists whether dist/lineups/ exists
@@ -100,7 +100,7 @@ export function checkAppPages(indexHtml, callbackHtml, legacyLineupsExists) {
   if (indexHtml === null) out.push('index.html: missing from dist/');
   if (callbackHtml === null) out.push('callback.html: missing from dist/ (the build should copy it from index.html)');
   else if (indexHtml !== null && callbackHtml !== indexHtml) out.push('callback.html: differs from index.html (it must be the same app page)');
-  if (legacyLineupsExists) out.push('lineups/: the Phase 1 lineup files should no longer ship');
+  if (legacyLineupsExists) out.push('lineups/: the old lineup files should no longer ship');
   return out;
 }
 

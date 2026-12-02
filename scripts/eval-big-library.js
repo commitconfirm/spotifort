@@ -1,4 +1,4 @@
-// Evaluation aid (docs/evaluation-2.4.md, scenario 9): a synthetic "big library" of 300 outside artists sampled
+// Evaluation aid (scenario 9 of the nine named scenarios in eval-decay.js): a synthetic "big library" of 300 outside artists sampled
 // deterministically from the similarity index with liked-song weights, then the top results compared with the ten
 // lineup artists that have the most reverse-index edges ("hubs").   node scripts/eval-big-library.js [seed] [size] [decay]
 import { readFileSync } from 'node:fs';

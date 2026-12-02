@@ -10,10 +10,10 @@ export const BAND_GOOD = 0.25;
 export const MAX_REASONS = 3;
 export const MAX_TAG_RESULTS = 30;
 /**
- * Contribution decay (PR 2.5, docs/evaluation-2.5.md). Each lineup artist's contributions are sorted strongest
+ * Contribution decay (added with the new experience). Each lineup artist's contributions are sorted strongest
  * first and the i-th (0-based) is multiplied by DECAY ** i before the noisy-or product, so a few strong links decide
  * the score and a long tail of weak links from a big library cannot push everything to 1.00. DECAY = 1 is the
- * PR 2.4 formula.
+ * original, undamped formula.
  */
 export const DECAY = 0.7;
 const EPSILON = 1e-9;
