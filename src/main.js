@@ -150,6 +150,7 @@ const app = {
   playlistVm: null, // the outcome on show, so a service change can redraw its listen links
   youtubePlaylists: [], // the chooser's options; memory only, never stored
   youtubeListing: false, // the playlist list is being read
+  importGen: 0, // bumped by "Forget my data" and by removing a library: an import that started earlier is then discarded
 };
 
 // --- similarity (lazy) ---------------------------------------------------------------------------
@@ -229,6 +230,7 @@ function renderPool() {
       focusAfterRemoval(el.poolChips, index, el.input);
     },
     onRemoveLibrary: (sourceId) => {
+      app.importGen++;
       setPool(clearSource(app.pool, sourceId));
       if (sourceId === YOUTUBE) store.clearYouTubeImportedAt();
       el.importStatus.hidden = true;
@@ -439,6 +441,7 @@ function setImporting(importing) {
 }
 
 async function runImport() {
+  const gen = app.importGen;
   setImporting(true);
   // Start loading the similarity index alongside the library, so results are complete when the import ends.
   ensureSimilarity();
@@ -446,14 +449,17 @@ async function runImport() {
   setImportStatus('Connecting to Spotify…');
   try {
     const { items, songs, missing } = await spotifySource.fetchArtists((p) => {
+      if (gen !== app.importGen) return;
       if (p.phase === 'liked') setImportStatus(`Reading your library… ${formatCount(p.done)} of ${formatCount(p.total)} songs`, p);
       else setImportStatus('Reading your top and followed artists…');
     });
     setImporting(false);
+    if (gen !== app.importGen) return renderPool(); // forgotten while it ran: keep nothing
     setPool(addBatch(clearSource(app.pool, SPOTIFY), SPOTIFY, items));
     setImportStatus(importSummaryText({ count: libraryCount(app.pool, SPOTIFY), songs, missing }));
   } catch (err) {
     setImporting(false);
+    if (gen !== app.importGen) return renderPool();
     log.error('Spotify import failed:', err.message);
     if (err.kind === 'auth') clearAuth(); // the dead token must not be reused by Refresh
     renderPool();
@@ -579,14 +585,18 @@ function onYouTubeImport(e) {
 }
 
 async function runYouTubeImport(playlists) {
+  const gen = app.importGen;
   setImporting(true);
   ensureSimilarity();
   renderPool();
   setImportStatus('Connecting to YouTube…');
   el.poolHeading.focus(); // the chooser that started this is now hidden
   try {
-    const r = await youtubeSource.fetchArtists(playlists, (p) => setImportStatus(youtubeProgressText(p), p.total ? p : undefined));
+    const r = await youtubeSource.fetchArtists(playlists, (p) => {
+      if (gen === app.importGen) setImportStatus(youtubeProgressText(p), p.total ? p : undefined);
+    });
     setImporting(false);
+    if (gen !== app.importGen) return renderPool(); // forgotten or removed while it ran: keep nothing, store nothing
     setPool(addBatch(clearSource(app.pool, YOUTUBE), YOUTUBE, r.items));
     const count = libraryCount(app.pool, YOUTUBE);
     if (count) store.saveYouTubeImportedAt(Date.now());
@@ -594,6 +604,7 @@ async function runYouTubeImport(playlists) {
     setImportStatus(youtubeImportSummary({ ...r, count }));
   } catch (err) {
     setImporting(false);
+    if (gen !== app.importGen) return renderPool();
     log.error('YouTube import failed:', err?.message);
     if (err?.kind === 'auth') youtubeSource.disconnect();
     renderPool();
@@ -916,6 +927,7 @@ function forgetEverything() {
   el.playlistError.textContent = '';
   el.playlistRemember.checked = true;
   app.playlistMade = false;
+  app.importGen++; // an import still running is discarded when it ends
   store.forgetAll();
   clearAuth();
   app.service = DEFAULT_SERVICE;
