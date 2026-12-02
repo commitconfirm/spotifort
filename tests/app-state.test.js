@@ -9,7 +9,9 @@ import {
   useRelativeBands, validExamples, LARGE_POOL, RELATIVE_STRONG,
   playlistIntro, playlistProgressText, leftOutGroups, searchStopText, releasesStopText, playlistOutcome, playlistFailure,
   PLAYLIST_VISIBILITY_NOTE, beyondCapText, loginIsDead,
+  expireYouTube, youtubeChooserItems, youtubeFailure, youtubeImportSummary, youtubeProgressText, YOUTUBE_EXPIRED_NOTICE, YOUTUBE_MAX_AGE_DAYS,
 } from '../src/app/state.js';
+import { matchPool } from '../src/core/match.js';
 
 const lineup = prepareLineup({
   year: 2030,
@@ -519,5 +521,103 @@ describe('loginIsDead', () => {
   });
   it('is false for everything else', () => {
     for (const kind of ['rate', 'quota', 'http', 'network', 'data', undefined, null]) expect(loginIsDead(kind)).toBe(false);
+  });
+});
+
+describe('YouTube Music', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = 1_800_000_000_000;
+  const mixed = () => addBatch(addBatch(addTyped(emptyPool(), 'Outsider'), 'spotify', [{ name: 'Alpha', ids: { spotify: 'sp1' }, weight: 0.7 }]), 'youtube', [
+    { name: 'Alpha', weight: 0.6 },
+    { name: 'Beta', weight: 0.5 },
+  ]);
+
+  it('shows one chip per library, the YouTube one as "YouTube Music · N artists"; an artist in both counts once in the pool', () => {
+    const pool = mixed();
+    expect(pool.entries).toHaveLength(3);
+    expect(poolChips(pool).libraries).toEqual([
+      { sourceId: 'spotify', label: 'Spotify library', count: 1, text: 'Spotify library · 1 artist' },
+      { sourceId: 'youtube', label: 'YouTube Music', count: 2, text: 'YouTube Music · 2 artists' },
+    ]);
+  });
+  it('matches YouTube artists by name only, so they are unconfirmed', () => {
+    const pool = addBatch(emptyPool(), 'youtube', [{ name: 'Beta', weight: 0.5 }]);
+    expect(matchPool(pool, lineup)).toEqual([{ n: 2, name: 'Beta', confirmed: false, unverified: false, entries: [{ key: 'beta', name: 'Beta', via: 'name' }] }]);
+  });
+
+  describe('expireYouTube', () => {
+    it('keeps the artists for 30 days', () => {
+      const pool = mixed();
+      expect(YOUTUBE_MAX_AGE_DAYS).toBe(30);
+      expect(expireYouTube(pool, NOW - 30 * DAY, NOW)).toEqual({ pool, expired: false, clearTime: false });
+    });
+    it('removes only the YouTube source after 30 days; artists from other sources stay', () => {
+      const r = expireYouTube(mixed(), NOW - 30 * DAY - 1, NOW);
+      expect(r.expired).toBe(true);
+      expect(r.clearTime).toBe(true);
+      expect(r.pool.entries.map((e) => [e.name, e.sources])).toEqual([['Outsider', ['typed']], ['Alpha', ['spotify']]]);
+    });
+    it('treats a missing, junk or far-future import time as expired', () => {
+      for (const t of [null, NaN, 0, NOW + 2 * DAY]) expect(expireYouTube(mixed(), t, NOW).expired).toBe(true);
+      expect(expireYouTube(mixed(), NOW + DAY / 2, NOW).expired).toBe(false);
+    });
+    it('leaves a pool without YouTube artists alone (a pool from before this feature), clearing a leftover time', () => {
+      const pool = addTyped(emptyPool(), 'Outsider');
+      expect(expireYouTube(pool, null, NOW)).toEqual({ pool, expired: false, clearTime: false });
+      expect(expireYouTube(pool, NOW - 90 * DAY, NOW)).toEqual({ pool, expired: false, clearTime: true });
+    });
+    it('the notice says why and what to do', () => {
+      expect(YOUTUBE_EXPIRED_NOTICE).toBe('Your YouTube Music artists were removed after 30 days, as YouTube’s rules require. Connect again to refresh them.');
+    });
+  });
+
+  it('youtubeChooserItems: largest first, with a count label', () => {
+    expect(youtubeChooserItems([
+      { id: 'a', title: 'Small', itemCount: 1 },
+      { id: 'b', title: 'Big', itemCount: 3010 },
+      { id: 'c', title: 'Empty', itemCount: 0 },
+      { title: 'no id', itemCount: 9 },
+    ])).toEqual([
+      { id: 'b', title: 'Big', count: 3010, label: 'Big · 3,010 tracks' },
+      { id: 'a', title: 'Small', count: 1, label: 'Small · 1 track' },
+      { id: 'c', title: 'Empty', count: 0, label: 'Empty · 0 tracks' },
+    ]);
+    expect(youtubeChooserItems(null)).toEqual([]);
+  });
+
+  it('youtubeProgressText', () => {
+    expect(youtubeProgressText({})).toBe('Connecting to YouTube…');
+    expect(youtubeProgressText({ phase: 'liked', done: 1050, total: 1071 })).toBe('Reading your Liked Music… 1,050 songs');
+    expect(youtubeProgressText({ phase: 'playlist', title: 'Favourites', index: 0, count: 2, done: 1, total: 3010 })).toBe('Reading “Favourites” (1 of 2)… 1 song');
+    expect(youtubeProgressText({ phase: 'playlist', title: 'Solo', index: 0, count: 1, done: 0, total: 0 })).toBe('Reading “Solo”… 0 songs');
+  });
+
+  describe('youtubeImportSummary', () => {
+    it('counts artists and what was read', () => {
+      expect(youtubeImportSummary({ count: 880, liked: 1071 })).toBe('Imported 880 artists from 1,071 songs in your Liked Music.');
+      expect(youtubeImportSummary({ count: 1, liked: 1, playlistsRead: ['A', 'B'] })).toBe('Imported 1 artist from 1 song in your Liked Music and 2 playlists.');
+    });
+    it('says what was skipped, cut short by the cap, or refused', () => {
+      const text = youtubeImportSummary({ count: 3, liked: 10, playlistsRead: ['Big'], skipped: 4, cutShort: ['Big', 'Other'], failed: ['Locked'] });
+      expect(text).toBe(
+        'Imported 3 artists from 10 songs in your Liked Music and 1 playlist. 4 items were not music we can name (only songs on an artist’s “Topic” channel name an artist), so they were skipped. ' +
+          'Spotifort reads at most 5,000 playlist songs in one import, so “Big” and “Other” were not read in full. YouTube would not let Spotifort read “Locked”, so it was left out.'
+      );
+      expect(youtubeImportSummary({ count: 2, liked: 3, skipped: 1, likedCapped: true })).toContain('1 item was not music we can name');
+      expect(youtubeImportSummary({ count: 2, liked: 3, likedCapped: true })).toContain('Only the first 10,000 songs of your Liked Music were read.');
+    });
+    it('an import with no nameable artists says so instead of claiming success', () => {
+      expect(youtubeImportSummary({ count: 0, liked: 5, skipped: 5 })).toMatch(/^Your YouTube Music had no artists we could name/);
+    });
+  });
+
+  it('youtubeFailure: an expired hour offers a new login; the daily limit says tomorrow; nothing claims an import', () => {
+    expect(youtubeFailure({ kind: 'auth' })).toEqual({ text: expect.stringMatching(/lasts an hour/), reconnect: true });
+    expect(youtubeFailure({ kind: 'quota' })).toEqual({ text: 'YouTube’s daily limit for Spotifort has been reached. Try again tomorrow.', reconnect: false });
+    for (const err of [{ kind: 'network' }, { kind: 'http' }, null, new Error('x')]) {
+      const f = youtubeFailure(err);
+      expect(f.reconnect).toBe(false);
+      expect(f.text).toMatch(/nothing was imported/);
+    }
   });
 });
