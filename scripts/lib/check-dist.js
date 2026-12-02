@@ -81,6 +81,25 @@ export function checkHtml(name, html) {
   return out;
 }
 
+/**
+ * Every same-origin script a page loads must exist in dist/ (public/oauth-handoff.js is copied as is, not bundled).
+ * @param {string} name page file name
+ * @param {string} html
+ * @param {(relPath: string) => boolean} exists whether a path relative to dist/ exists
+ * @returns {string[]}
+ */
+export function checkScriptFiles(name, html, exists) {
+  const out = [];
+  for (const m of stripComments(html).matchAll(TAG_RE)) {
+    if (m[1].toLowerCase() !== 'script') continue;
+    const src = parseAttrs(m[2]).find(([k]) => k === 'src')?.[1];
+    if (!src || !isSameOrigin(src)) continue;
+    const rel = src.split(/[?#]/)[0].replace(/^\.?\//, '');
+    if (!exists(rel)) out.push(`${name}: <script src="${src}"> is missing from dist/`);
+  }
+  return out;
+}
+
 export function checkHeaders(content) {
   if (content === null) return ['_headers: missing from dist/'];
   return /^\s*Content-Security-Policy\s*:/im.test(content)
@@ -284,7 +303,11 @@ export function checkDist(distDir, year, festival = {}) {
   const files = walk(distDir);
   for (const f of files) {
     const rel = f.slice(distDir.length + 1);
-    if (!rel.includes('/') && rel.endsWith('.html')) out.push(...checkHtml(rel, readFileSync(f, 'utf8')));
+    if (!rel.includes('/') && rel.endsWith('.html')) {
+      const html = readFileSync(f, 'utf8');
+      out.push(...checkHtml(rel, html));
+      out.push(...checkScriptFiles(rel, html, (p) => existsSync(join(distDir, p))));
+    }
     if (TEXT_EXT.has(extname(f))) out.push(...checkSecrets(rel, readFileSync(f, 'utf8')));
   }
   out.push(...checkHeaders(readOrNull(join(distDir, '_headers'))));

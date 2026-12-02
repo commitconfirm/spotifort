@@ -1,10 +1,11 @@
 // Everything about the main page that can be decided without a DOM: pool -> matches -> recommendations -> what each
 // list shows, the wording of reasons, band grouping, autocomplete suggestions, example validation, share picks, the
-// wording of the playlist panel (before, during and after making a playlist) and dev diagnostics. Pure functions over plain data, unit tested in tests/app-state.test.js. The UI modules in src/ui/
+// wording of the playlist panel (before, during and after making a playlist), the wording and expiry of the YouTube
+// Music import, and dev diagnostics. Pure functions over plain data, unit tested in tests/app-state.test.js. The UI modules in src/ui/
 // only render what these return.
 
 import { normalizeName } from '../core/normalize.js';
-import { addPicked, addTyped, SOURCE_PICKED, SOURCE_TYPED } from '../core/pool.js';
+import { addPicked, addTyped, clearSource, SOURCE_PICKED, SOURCE_TYPED } from '../core/pool.js';
 import { matchPool } from '../core/match.js';
 import { recommend, BAND_GOOD, BAND_STRONG } from '../core/recommend.js';
 import { listenLinks } from '../core/links.js';
@@ -13,7 +14,7 @@ import { LEFT_OUT, MAX_PLAYLIST_ARTISTS, TRACKS_PER_ARTIST, planEstimate } from 
 
 /** Sources the visitor adds one artist at a time; everything else is a library import shown as one summary chip. */
 export const MANUAL_SOURCES = [SOURCE_TYPED, SOURCE_PICKED];
-export const LIBRARY_LABELS = { spotify: 'Spotify library' };
+export const LIBRARY_LABELS = { spotify: 'Spotify library', youtube: 'YouTube Music' };
 
 /**
  * Large libraries saturate the absolute bands (seen with a 1,300-artist library): with this many pool artists or more, and
@@ -524,4 +525,92 @@ export function playlistFailure(err) {
  */
 export function loginIsDead(kind) {
   return kind === 'auth' || kind === 'forbidden';
+}
+
+
+// --- YouTube Music import ------------------------------------------------------------------------
+// Wording for the YouTube Music panel and chooser, and the 30-day limit on keeping its artists. The engine is
+// src/sources/youtube.js. Spotifort only reads from YouTube, so nothing here talks about changing anything there.
+
+export const YOUTUBE_SOURCE = 'youtube';
+/** YouTube's rules: data from its API may be kept this long without being refreshed. */
+export const YOUTUBE_MAX_AGE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const YOUTUBE_EXPIRED_NOTICE = 'Your YouTube Music artists were removed after 30 days, as YouTube’s rules require. Connect again to refresh them.';
+export const YOUTUBE_RELOGIN_NOTE = 'Google’s permission lasts an hour, and it has run out. Continue to ask Google again, then choose what to import.';
+
+/**
+ * Drop the YouTube Music artists from a saved pool once they are older than YOUTUBE_MAX_AGE_DAYS. An import time that
+ * is missing (while the pool holds YouTube artists) or in the future (by more than a day) counts as expired.
+ * @param {{ entries: object[] }} pool
+ * @param {number|null} importedAt milliseconds since the epoch, from the store
+ * @param {number} now
+ * @returns {{ pool: { entries: object[] }, expired: boolean, clearTime: boolean }} expired: artists were removed (show
+ *   the notice); clearTime: the stored import time should be forgotten
+ */
+export function expireYouTube(pool, importedAt, now) {
+  const has = pool.entries.some((e) => e.sources.includes(YOUTUBE_SOURCE));
+  if (!has) return { pool, expired: false, clearTime: importedAt !== null };
+  const valid = Number.isFinite(importedAt) && importedAt > 0 && importedAt <= now + DAY_MS;
+  if (valid && now - importedAt <= YOUTUBE_MAX_AGE_DAYS * DAY_MS) return { pool, expired: false, clearTime: false };
+  return { pool: clearSource(pool, YOUTUBE_SOURCE), expired: true, clearTime: true };
+}
+
+/**
+ * The chooser's playlist options, largest first.
+ * @param {{ id: string, title: string, itemCount: number }[]} playlists
+ * @returns {{ id: string, title: string, count: number, label: string }[]} label: "Road trip · 120 tracks"
+ */
+export function youtubeChooserItems(playlists) {
+  return (Array.isArray(playlists) ? playlists : [])
+    .filter((p) => typeof p?.id === 'string' && p.id)
+    .map((p) => ({ id: p.id, title: String(p.title ?? ''), count: Number.isInteger(p.itemCount) && p.itemCount > 0 ? p.itemCount : 0 }))
+    .sort((a, b) => b.count - a.count)
+    .map(({ id, title, count }) => ({ id, title, count, label: `${title} · ${plural(count, 'track', 'tracks')}` }));
+}
+
+/**
+ * The progress line while YouTube Music is read.
+ * @param {{ phase?: string, done?: number, total?: number, title?: string, index?: number, count?: number }} p
+ * @returns {string}
+ */
+export function youtubeProgressText(p) {
+  const done = Number.isFinite(p?.done) ? p.done : 0;
+  if (p?.phase === 'liked') return `Reading your Liked Music… ${formatCount(done)} song${done === 1 ? '' : 's'}`;
+  if (p?.phase === 'playlist') {
+    const of = p.count > 1 ? ` (${formatCount(p.index + 1)} of ${formatCount(p.count)})` : '';
+    return `Reading “${p.title}”${of}… ${formatCount(done)} song${done === 1 ? '' : 's'}`;
+  }
+  return 'Connecting to YouTube…';
+}
+
+/**
+ * The status line after a YouTube Music import. `count` is the pool's own count for the source (libraryCount).
+ * @param {{ count: number, liked: number, playlistsRead?: string[], failed?: string[], cutShort?: string[], skipped?: number, likedCapped?: boolean }} r
+ * @returns {string}
+ */
+export function youtubeImportSummary({ count, liked, playlistsRead = [], failed = [], cutShort = [], skipped = 0, likedCapped = false }) {
+  const from = [`${plural(liked, 'song', 'songs')} in your Liked Music`];
+  if (playlistsRead.length) from.push(plural(playlistsRead.length, 'playlist', 'playlists'));
+  let text = count
+    ? `Imported ${plural(count, 'artist', 'artists')} from ${joinNames(from)}.`
+    : `Your YouTube Music had no artists we could name (read: ${joinNames(from)}).`;
+  if (skipped) text += ` ${plural(skipped, 'item was', 'items were')} not music we can name (only songs on an artist’s “Topic” channel name an artist), so ${skipped === 1 ? 'it was' : 'they were'} skipped.`;
+  if (likedCapped) text += ' Only the first 10,000 songs of your Liked Music were read.';
+  if (cutShort.length) text += ` Spotifort reads at most 5,000 playlist songs in one import, so ${joinNames(cutShort.map((t) => `“${t}”`))} ${cutShort.length === 1 ? 'was' : 'were'} not read in full.`;
+  if (failed.length) text += ` YouTube would not let Spotifort read ${joinNames(failed.map((t) => `“${t}”`))}, so ${failed.length === 1 ? 'it was' : 'they were'} left out.`;
+  return text;
+}
+
+/**
+ * What to say when reading YouTube failed (nothing was imported).
+ * @param {{ kind?: string, message?: string }|null|undefined} err
+ * @returns {{ text: string, reconnect: boolean }} reconnect: offer to log in again (the hour is up)
+ */
+export function youtubeFailure(err) {
+  if (err?.kind === 'auth') return { text: 'Google’s permission lasts an hour, and it has run out, so nothing was imported. Connect again to carry on.', reconnect: true };
+  if (err?.kind === 'quota') return { text: 'YouTube’s daily limit for Spotifort has been reached. Try again tomorrow.', reconnect: false };
+  if (err?.kind === 'network') return { text: 'YouTube could not be reached, so nothing was imported. Check your connection and try again.', reconnect: false };
+  return { text: 'Reading your YouTube Music failed, so nothing was imported. Please try again.', reconnect: false };
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { checkHtml, checkHeaders, checkAppPages, checkExamples, checkSecrets, checkData, dataSizes, stripComments } from '../scripts/lib/check-dist.js';
+import { checkHtml, checkHeaders, checkAppPages, checkExamples, checkSecrets, checkData, dataSizes, stripComments, checkScriptFiles } from '../scripts/lib/check-dist.js';
 import { BUDGET_LINEUP_GZIP, BUDGET_SIMILARITY_GZIP, GZIP_GUARD_HEADROOM } from '../scripts/lib/constants.js';
 
 const page = (body = '', head = '') =>
@@ -58,14 +58,19 @@ describe('_headers CSP', () => {
     expect(csp.split(/[\s;]+/)).not.toContain('*');
     expect(csp).not.toMatch(/\*\./);
   });
+  it('has no Google script, frame or style source (the YouTube login is a plain redirect)', () => {
+    expect(csp).not.toContain('accounts.google.com');
+    expect(directive('frame-src')).toEqual([]);
+  });
   it('script-src lists only self and the Cloudflare beacon', () => {
     expect(directive('script-src')).toEqual(["'self'", 'https://static.cloudflareinsights.com/beacon.min.js']);
   });
-  it('connect-src lists only self, Spotify and the Cloudflare beacon report host', () => {
+  it('connect-src lists only self, Spotify, the YouTube Data API and the Cloudflare beacon report host', () => {
     expect(directive('connect-src')).toEqual([
       "'self'",
       'https://api.spotify.com',
       'https://accounts.spotify.com',
+      'https://www.googleapis.com',
       'https://cloudflareinsights.com',
     ]);
   });
@@ -232,5 +237,23 @@ describe('checkHtml and comments', () => {
   });
   it('still ignores a violation inside a properly closed comment', () => {
     expect(checkHtml('p.html', '<!doctype html><!-- <script>x</script> --><p>ok</p>')).toEqual([]);
+  });
+});
+
+describe('checkScriptFiles', () => {
+  it('flags a same-origin script missing from dist/, and ignores bundled ones that exist', () => {
+    const html = '<head><script src="/oauth-handoff.js"></script><script type="module" src="/assets/main-x.js"></script><!-- <script src="/gone.js"></script> --></head>';
+    const have = new Set(['oauth-handoff.js', 'assets/main-x.js']);
+    expect(checkScriptFiles('index.html', html, (p) => have.has(p))).toEqual([]);
+    expect(checkScriptFiles('index.html', html, (p) => p !== 'oauth-handoff.js')).toEqual(['index.html: <script src="/oauth-handoff.js"> is missing from dist/']);
+  });
+});
+
+describe('src/index.html', () => {
+  it('loads the OAuth handoff first, as a classic same-origin script', () => {
+    const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+    const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+    expect(scripts[0]).toBe('<script src="/oauth-handoff.js"></script>'.replace('</script>', ''));
+    expect(html.indexOf('oauth-handoff.js')).toBeLessThan(html.indexOf('<link'));
   });
 });

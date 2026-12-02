@@ -1069,6 +1069,37 @@ button.chip:hover {
   margin-top: 0.5rem;
 }
 
+/* Connect YouTube Music */
+.youtube-panel h3:focus,
+.pool-head h2:focus {
+  outline-offset: 4px;
+}
+
+.youtube-chooser fieldset {
+  border: 2px solid var(--black);
+  padding: 0.5rem 1rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.youtube-chooser legend {
+  font-weight: 700;
+  padding: 0 0.25rem;
+}
+
+.youtube-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.youtube-options .checkbox {
+  overflow-wrap: anywhere;
+}
+
+.youtube-options input:disabled {
+  opacity: 0.6;
+}
+
 .playlist-result-heading {
   font-size: 1.1rem;
   margin-bottom: 0.5rem;
