@@ -30,6 +30,8 @@ const MAX_PLAYLIST_LIST_PAGES = 20;
 const TOPIC_SUFFIX = ' - Topic';
 /** YouTube Music's own "Liked Music" list. Not documented, but readable; videos?myRating=like is the fallback. */
 export const LIKED_MUSIC_ID = 'LM';
+/** Generic Topic channels that name no artist (compared after normalising); counted as skipped. */
+export const GENERIC_TOPIC_KEYS = new Set(['various artists', 'various', 'va', 'release', 'topic']);
 const QUOTA_REASONS = new Set(['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
 
 export const QUOTA_MESSAGE = 'YouTube’s daily limit for Spotifort has been reached. Try again tomorrow.';
@@ -101,11 +103,13 @@ export function topicArtist(title) {
 
 /**
  * Per-artist tallies across everything read in one import. A song counts once per artist even when it is both liked
- * and in a playlist (by video id).
+ * and in a playlist, and a skipped video counts once, by video id (items without one always count).
  */
 export function createTally() {
-  const artists = new Map(); // key -> { name, videos: Set, count }
-  let skipped = 0;
+  const artists = new Map(); // key -> { name, videos: Set, anon }
+  const skippedVideos = new Set();
+  let skippedAnon = 0;
+  const hasId = (videoId) => typeof videoId === 'string' && videoId.length > 0;
   return {
     /**
      * @param {string|null|undefined} channelTitle
@@ -114,27 +118,43 @@ export function createTally() {
     add(channelTitle, videoId) {
       const name = topicArtist(channelTitle);
       const key = name && normalizeName(name);
-      if (!key) {
-        skipped++;
+      if (!key || GENERIC_TOPIC_KEYS.has(key)) {
+        if (hasId(videoId)) skippedVideos.add(videoId);
+        else skippedAnon++;
         return;
       }
       let a = artists.get(key);
       if (!a) {
-        a = { name, videos: new Set(), count: 0 };
+        a = { name, videos: new Set(), anon: 0 };
         artists.set(key, a);
       }
-      if (typeof videoId === 'string' && videoId) {
-        if (a.videos.has(videoId)) return;
-        a.videos.add(videoId);
+      if (hasId(videoId)) a.videos.add(videoId);
+      else a.anon++;
+    },
+    /** Add everything another tally holds (a playlist read in full) into this one, deduplicating by video id. */
+    merge(other) {
+      for (const [key, b] of other.artists) {
+        const a = artists.get(key);
+        if (!a) artists.set(key, { name: b.name, videos: new Set(b.videos), anon: b.anon });
+        else {
+          for (const v of b.videos) a.videos.add(v);
+          a.anon += b.anon;
+        }
       }
-      a.count++;
+      for (const v of other.skippedVideos) skippedVideos.add(v);
+      skippedAnon += other.skippedAnon;
+    },
+    artists,
+    skippedVideos,
+    get skippedAnon() {
+      return skippedAnon;
     },
     get skipped() {
-      return skipped;
+      return skippedVideos.size + skippedAnon;
     },
     /** @returns {{ name: string, weight: number }[]} one item per artist, weighted by how many songs name it */
     items() {
-      return [...artists.values()].map((a) => ({ name: a.name, weight: likedSongsWeight(a.count) }));
+      return [...artists.values()].map((a) => ({ name: a.name, weight: likedSongsWeight(a.videos.size + a.anon) }));
     },
   };
 }
@@ -181,8 +201,9 @@ async function readPages(api, path, { maxPages, maxItems = Infinity, sleep, onPa
 }
 
 /**
- * Liked Music: the "LM" list first, and if its first page is refused with a 4xx (it is undocumented), the liked videos
- * (videos?myRating=like, which YouTube stops near 1,000). An expired login or the daily limit stops at once.
+ * Liked Music: the "LM" list first, and if its first page is refused with a 4xx or comes back empty (it is
+ * undocumented), the liked videos (videos?myRating=like, which YouTube stops near 1,000). An expired login or the daily
+ * limit stops at once.
  * @param {{ get: Function }} api
  * @param {ReturnType<typeof createTally>} tally
  * @param {{ sleep?: Function, onProgress?: Function }} [options] onProgress({ phase: 'liked', done, total })
@@ -200,7 +221,8 @@ export async function fetchLikedMusic(api, tally, { sleep = defaultSleep, onProg
         onProgress({ phase: 'liked', done, total: Math.max(total, done) });
       },
     });
-    return { read: r.read, via: 'LM', capped: r.cut };
+    if (r.read > 0) return { read: r.read, via: 'LM', capped: r.cut };
+    log.warn('Liked Music list empty; reading liked videos instead');
   } catch (err) {
     const fallback = done === 0 && err?.status >= 400 && err.status < 500 && err.kind !== 'auth' && err.kind !== 'quota';
     if (!fallback) throw err;
@@ -266,6 +288,7 @@ export async function importYouTube(api, { playlists = [], sleep = defaultSleep,
     let done = 0;
     const announce = (total) => onProgress({ phase: 'playlist', title: p.title, index, count: playlists.length, done, total: Math.max(total, done) });
     announce(p.itemCount ?? 0);
+    const part = createTally(); // merged only when the whole playlist was read, so a refused playlist adds nothing
     try {
       await sleep(PAGE_DELAY_MS);
       const r = await readPages(api, `playlistItems?part=snippet&playlistId=${encodeURIComponent(p.id)}&maxResults=${PAGE_SIZE}`, {
@@ -273,11 +296,12 @@ export async function importYouTube(api, { playlists = [], sleep = defaultSleep,
         maxItems: budget,
         sleep,
         onPage: (items, total) => {
-          tallyPlaylistItems(items, tally);
+          tallyPlaylistItems(items, part);
           done += items.length;
           announce(total);
         },
       });
+      tally.merge(part);
       budget -= r.read;
       songs += r.read;
       playlistsRead.push(p.title);

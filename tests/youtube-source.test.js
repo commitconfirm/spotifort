@@ -66,10 +66,35 @@ describe('createTally', () => {
     t.add('Some Vlogger', 'x');
     t.add(undefined, 'y');
     expect(t.skipped).toBe(2);
+    t.add('Some Vlogger', 'x'); // the same skipped video again (liked and in a playlist) counts once
+    expect(t.skipped).toBe(2);
     expect(t.items()).toEqual([
       { name: 'Alpha', weight: likedSongsWeight(2) },
       { name: 'Beta', weight: likedSongsWeight(1) },
     ]);
+  });
+});
+
+describe('createTally: generic Topic channels and merging', () => {
+  it('skips generic Topic channels after normalising, counting them as skipped', () => {
+    const t = createTally();
+    for (const title of ['Various Artists - Topic', 'VARIOUS ARTISTS - Topic', 'Various - Topic', 'Release - Topic', 'VA - Topic']) t.add(title, null);
+    t.add('Various Artists Tribute - Topic', 'v');
+    expect(t.skipped).toBe(5);
+    expect(t.items().map((a) => a.name)).toEqual(['Various Artists Tribute']);
+  });
+  it('merge adds another tally, deduplicating songs and skipped videos by id', () => {
+    const a = createTally();
+    a.add('Alpha - Topic', 's1');
+    a.add('Cat Video', 'c1');
+    const b = createTally();
+    b.add('Alpha - Topic', 's1');
+    b.add('Alpha - Topic', 's2');
+    b.add('Beta - Topic', null);
+    b.add('Cat Video', 'c1');
+    a.merge(b);
+    expect(a.skipped).toBe(1);
+    expect(a.items()).toEqual([{ name: 'Alpha', weight: likedSongsWeight(2) }, { name: 'Beta', weight: likedSongsWeight(1) }]);
   });
 });
 
@@ -148,6 +173,7 @@ describe('fetchLikedMusic', () => {
       expect(tally.items().map((a) => a.name)).toEqual(['Gamma']);
     }
   });
+  it('falls back to liked videos when LM answers with an empty first page', () => fetchEmptyLm());
   it('does not fall back on an expired login, the daily limit, a 5xx or a failure after the first page', async () => {
     const cases = [
       [() => json({}, 401), 'auth'],
@@ -164,6 +190,15 @@ describe('fetchLikedMusic', () => {
     await expect(fetchLikedMusic(yt.api, createTally(), { sleep: noSleep })).rejects.toMatchObject({ kind: 'forbidden' });
   });
 });
+
+async function fetchEmptyLm() {
+  const yt = fakeYouTube({ LM: [{ items: [], pageInfo: { totalResults: 0 } }], likes: pages([video('Gamma - Topic')]) });
+  const tally = createTally();
+  const r = await fetchLikedMusic(yt.api, tally, { sleep: noSleep });
+  expect(r).toEqual({ read: 1, via: 'likes', capped: false });
+  expect(yt.calls.map((u) => u.pathname.split('/').pop())).toEqual(['playlistItems', 'videos']);
+  expect(tally.items().map((a) => a.name)).toEqual(['Gamma']);
+}
 
 describe('fetchMyPlaylists', () => {
   it('lists the visitor’s own playlists with title and count, largest first, across pages', async () => {
@@ -221,7 +256,7 @@ describe('importYouTube', () => {
     expect(yt.calls.some((u) => u.searchParams.get('playlistId') === 'PLc')).toBe(false);
   });
   it('a playlist that ends exactly at the cap is not reported as cut short', async () => {
-    const yt = fakeYouTube({ LM: pages([]), PLa: pages(Array.from({ length: 50 }, () => item('A - Topic'))) });
+    const yt = fakeYouTube({ LM: pages([item('L - Topic')]), PLa: pages(Array.from({ length: 50 }, () => item('A - Topic'))) });
     const r = await importYouTube(yt.api, { playlists: [{ id: 'PLa', title: 'A' }], sleep: noSleep, cap: 50 });
     expect(r.cutShort).toEqual([]);
   });
@@ -235,6 +270,17 @@ describe('importYouTube', () => {
     expect(r.failed).toEqual(['Locked', 'Gone']);
     expect(r.playlistsRead).toEqual(['Fine']);
     expect(r.items.map((a) => a.name)).toEqual(['A', 'B']);
+  });
+  it('a playlist refused after its first page adds none of its songs', async () => {
+    const first = pages(Array.from({ length: 60 }, () => item('Partial - Topic')));
+    const yt = fakeYouTube({
+      LM: pages([item('A - Topic')]),
+      PLhalf: (u) => (u.searchParams.get('pageToken') ? json({}, 404) : json(first[0])),
+    });
+    const r = await importYouTube(yt.api, { playlists: [{ id: 'PLhalf', title: 'Half' }], sleep: noSleep });
+    expect(r.failed).toEqual(['Half']);
+    expect(r.songs).toBe(1);
+    expect(r.items.map((a) => a.name)).toEqual(['A']);
   });
   it('stops the whole import on an expired login or the daily limit, even inside a playlist', async () => {
     const yt401 = fakeYouTube({ LM: pages([item('A - Topic')]), PLa: () => json({}, 401) });
