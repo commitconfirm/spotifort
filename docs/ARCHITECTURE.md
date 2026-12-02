@@ -1,6 +1,6 @@
-# Spotifort — Phase 2 Architecture
+# Spotifort — Architecture
 
-Written 2026-11-13 from the measurements in "What the data looks like" below. `docs/PLAN-2027.md` says *what* is being built and in which pull request; this file says *how*. Change this file in the same pull request as any change that departs from it.
+Written 2026-11-13 from the measurements in "What the data looks like" below. This file says *how* the system is built and why. Change this file in the same pull request as any change that departs from it.
 
 ## Goals
 
@@ -35,7 +35,7 @@ Written 2026-11-13 from the measurements in "What the data looks like" below. `d
 | **Raw API cache** | `~/.cache/spotifort/` (or `$SPOTIFORT_CACHE_DIR`), outside the repository | Pipeline only | No |
 | **Public outputs** — what the site loads | `public/data/<year>/lineup.json`, `similarity.json` | Generated from state + overrides | Yes |
 
-Outputs are committed so the Cloudflare build needs no network and no secrets. The Phase 1 file `public/lineups/<year>.json` was removed in PR 2.5, when nothing read it any more; `check-dist` fails if a `lineups/` directory ships.
+Outputs are committed so the Cloudflare build needs no network and no secrets. The old file `public/lineups/<year>.json` was removed once nothing read it any more; `check-dist` fails if a `lineups/` directory ships.
 
 ### Artist record (state)
 
@@ -85,11 +85,11 @@ Keyed by the festival's name for the artist. Any field present replaces the reso
 
 Fields: `spotifyIds`, `mbid`, `lastfmName`, `links` (per platform), `ids`, `tags`, `unverified`, `note`. `unverified: true` (the only valid value) makes the build flag the artist `unverified` in `lineup.json` even though an override fixed the Spotify id, for matches the owner accepted without proof; MusicBrainz confirmation (rule below) clears it. Renames: the festival may rename a performer (the API id stays). The artist keeps its number and data, and an override keyed by the old name keeps applying (the record remembers it in `formerNames`) until you re-key it; the review report and the build warnings say so in capitals. Once re-keyed the old name is dropped on the next run. The file is validated on every load (unknown fields, bad ids and URLs off the allow-list are errors). `lastfmName` is the name to ask Last.fm for, so confirming an autocorrect the pipeline flagged as `different` means setting `lastfmName` to the name Last.fm returned.
 
-Owner decisions 2026-11-13 on the five Phase 1 hand-corrected "not on Spotify" artists: **JÜN** (`3hV7…`), **PLAYDEAD** (`6rZf…`) and **SOOT** (`0U98…`) take the exact-name Spotify artist, accepted but unconfirmed (could be a different act with the same name), so they carry `unverified: true`; **Fatal Femmes** and **Sautrah** stay `spotifyIds: []`, kept as not on Spotify.
+Owner decisions 2026-11-13 on the five hand-corrected "not on Spotify" artists: **JÜN** (`3hV7…`), **PLAYDEAD** (`6rZf…`) and **SOOT** (`0U98…`) take the exact-name Spotify artist, accepted but unconfirmed (could be a different act with the same name), so they carry `unverified: true`; **Fatal Femmes** and **Sautrah** stay `spotifyIds: []`, kept as not on Spotify.
 
 Update 2026-11-13 (festival feed): the festival's own links now supply **Barbara**, **JÜN** and **Mabe Fratti & Bill Orcutt** (its album link resolves to both members), so those overrides were removed; JÜN is no longer `unverified`. The Mabe Fratti override listed Bill Orcutt first; the album lists Mabe Fratti first, so the primary id (and the legacy `spotifyId`) changed to Mabe Fratti's. **PLAYDEAD** and **SOOT** have no festival Spotify link and keep their overrides; **Fatal Femmes** (no link) and **Sautrah** (a Spotify user profile) stay as not on Spotify. The override examples above are illustrative.
 
-The seven Phase 1 `manual: true` records migrated into this file, together with three Last.fm corrections found by the spike:
+The seven `manual: true` records migrated into this file, together with three Last.fm corrections found by the spike:
 
 - **Ratboys** → `lastfmName: "Ratboy"`. Last.fm redirects "Ratboys" to its misspelling "Ratboy", but that page is the same band (same bio, Chicago indie rock; tags include "wrong name") and is the one holding the similar-artist and tag data. The page literally named "Ratboys" has 202k listeners and no data.
 - **Sunbloc** → `lastfmName: null`. Autocorrect gives "Sunblock", a trance act. The real "Sunbloc" page (Albany NY, alt/punk, 1.7k listeners) has no similar artists or tags.
@@ -136,7 +136,7 @@ One command per stage, each incremental and safe to rerun. `npm run lineup` runs
 | `lastfm` | state, overrides | `getInfo`, `getSimilar` (250), `getTopTags` by name with autocorrect; classifies name changes; at most 4 requests/second | Last.fm |
 | `build` | state + overrides | Applies overrides, computes lineup-to-lineup similarity, writes the two public files, `review.md` and `sanity.md` | None |
 
-Rules that came out of Phase 1 and the spike:
+Rules that came out of the first version of the pipeline and the spike:
 
 - An API failure never becomes a negative fact. A record is `unresolved` until a successful call says otherwise.
 - Hand corrections live only in overrides, so a full rebuild from scratch reproduces them.
@@ -164,7 +164,7 @@ For lineup artists A and B, three signals in [0, 1]:
 
 Combined: `s = 1 − (1 − d)(1 − 0.7·g)(1 − 0.3·t)`. Keep the top 12 per artist with `s ≥ 0.08`, and record which signal contributed most (the largest of `d`, `0.7·g`, `0.3·t`; ties go to direct, then neighbours, then tags). IDF is `ln(1 + N/df)` over the lineup, and a tag's weight is `count/100 × idf`. All of these are named constants in `scripts/lib/constants.js` and `scripts/lib/similarity.js`.
 
-**Tuned in PR 2.3.** The starting tag weight was 0.4. The sanity report (`data/<year>/sanity.md`, regenerated by every build) showed 49% of neighbour links dominated by tags, and artists such as Modest Mouse getting ten near-identical "indie rock" neighbours that outranked weaker but real Last.fm links. At 0.3 tag-dominated links fall to 40%, direct rise to 37% and neighbours to 23%, with the same number of isolated artists. The neighbour weight (0.7) and cutoff (0.08) were kept. Re-run the sanity report and re-tune if a later lineup changes the mix.
+**Tuned in an earlier version.** The starting tag weight was 0.4. The sanity report (`data/<year>/sanity.md`, regenerated by every build) showed 49% of neighbour links dominated by tags, and artists such as Modest Mouse getting ten near-identical "indie rock" neighbours that outranked weaker but real Last.fm links. At 0.3 tag-dominated links fall to 40%, direct rise to 37% and neighbours to 23%, with the same number of isolated artists. The neighbour weight (0.7) and cutoff (0.08) were kept. Re-run the sanity report and re-tune if a later lineup changes the mix.
 
 ### Pool to lineup recommendations (run time)
 
@@ -172,7 +172,7 @@ The pool is a list of `{ key, name, weight, sources }`. For each lineup artist L
 
 `score(L) = 1 − Π over i of (1 − c_i · DECAY^i)`, where `c_i = weight(U) · m(U, L)` sorted descending
 
-and `m(U, L)` is the reverse-index score if U is an outside artist, or the lineup-to-lineup score if U is itself on the lineup. The product form means many weak links add up but cannot exceed 1. The contribution decay (added in PR 2.5, `DECAY = 0.7` in `src/core/recommend.js`) makes the strongest few links decide the score, so a long tail of weak links from a 1,300-artist library cannot push every result to 1.00; `DECAY = 1` is the original formula. A single link is never affected. See `docs/evaluation-2.5.md`. The reasons shown for L are the three pool artists with the largest `weight · m`.
+and `m(U, L)` is the reverse-index score if U is an outside artist, or the lineup-to-lineup score if U is itself on the lineup. The product form means many weak links add up but cannot exceed 1. The contribution decay (added with the new experience, `DECAY = 0.7` in `src/core/recommend.js`) makes the strongest few links decide the score, so a long tail of weak links from a 1,300-artist library cannot push every result to 1.00; `DECAY = 1` is the original formula. A single link is never affected. The reasons shown for L are the three pool artists with the largest `weight · m`.
 
 - Show at most 30 recommendations with `score ≥ 0.1`, in three bands rather than as numbers: strong (≥ 0.5), good (≥ 0.25), worth a listen. For a pool of 100 or more artists with more than 10 strong results (a big library saturates the absolute bands even with the decay), the UI assigns bands by rank instead: the first 10 strong, the next 10 good, the rest worth a listen (`useRelativeBands` in `src/app/state.js`), and says so above the list.
 - Weights: typed artist 1.0; Spotify top artist 1.0 falling linearly to 0.6 by rank; liked songs `min(1, 0.4 + 0.2·log2(1 + count))`; followed 0.7. An artist from several sources takes the highest.
@@ -206,7 +206,7 @@ src/store.js   localStorage wrapper: versioned keys; pool, listen service and Cl
 src/auth.js    PKCE login for one purpose at a time (library or playlist, each with its own scopes); the access token and its granted scopes in memory only
 ```
 
-Built in PR 2.4 (everything above except `src/sources/` and `src/ui/`), with these precisions:
+Built first (everything above except `src/sources/` and `src/ui/`), with these precisions:
 
 - **Pool entries** are `{ key, name, weight, sources, sourceWeights, ids, n? }`, unique by key. `sourceWeights` keeps each source's weight so that clearing a source can re-weight an entry; `weight` is the highest. Sources are `typed`, `picked` (a lineup artist chosen from autocomplete, carries `n`) and library ids such as `spotify:liked`. Serialised form is `{ v: 1, entries: [{ name, sw, n?, ids? }] }`; keys and weights are recomputed on load, malformed entries are dropped, and the pool is capped at 5,000 entries.
 - **Matching.** A pick matches by `n`; otherwise by Spotify id (any of the lineup artist's ids), then other platform ids, then normalised name (unconfirmed). `confirmed` is true when some entry matched by pick, or by id on a record that is not `unverified`.
@@ -219,7 +219,7 @@ Built in PR 2.4 (everything above except `src/sources/` and `src/ui/`), with the
 - **Persistence.** `localStorage`, never cookies (a cookie would be sent to the server on every request and the site promises none). The Spotify setup form has a "Remember my Client ID on this device" checkbox, ticked by default; unticked, the ID lives in `sessionStorage` for the tab only. The artist pool is remembered automatically, and so is the listen service. One visible "Forget my data" control clears the pool, the Client ID and the service together. Keys are `spotifort:v1:pool`, `spotifort:v1:clientId` and `spotifort:v1:service`. A stored Client ID is re-validated against the 32-hex-character pattern on every read, and a stored service against the four known values. Access and refresh tokens are never stored.
 - **One HTML entry point for the app.** `/callback` is served by the same page instead of a hand-copied duplicate; the landing preview is generated from lineup data or removed.
 
-### As built in PR 2.5 (the new experience)
+### As built: the new experience
 
 - **Pages.** `src/index.html` is the only app page. A small Vite plugin (`callbackPage` in `vite.config.js`) copies the built `dist/index.html` to `dist/callback.html`, which Cloudflare Pages serves for `/callback`; the dev server serves `index.html` for `/callback` through its HTML fallback. `check-dist` verifies the two files are identical. The hard-coded "Here's what you'll see" preview is gone.
 - **States.** `main.js` routes between the normal view, a read-only shared view (when `location.hash` decodes to at least one known artist; anything else is ignored) and the callback (completes the PKCE login, then imports the library or makes the playlist, whichever the login was started for). Data: `lineup.json` loads at once; `similarity.json` loads on the first focus, pointer-down or input in the search box, when an example chip is tapped before it has loaded, or at start-up when a saved pool exists. Until it arrives, lineup matches show and recommendations say they are loading.

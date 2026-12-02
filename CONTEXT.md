@@ -156,7 +156,7 @@ _Avoid_: Latest albums, new music
 
 ## Flagged ambiguities
 
-- "Picks" names three different things: the artists a visitor adds by hand (the Picked artist), the Treefort picks (matches plus recommendations), and, in the plan, the saved pool ("artist picks"). Each needs its own term until one is chosen.
+- "Picks" names three different things: the artists a visitor adds by hand (the Picked artist), the Treefort picks (matches plus recommendations), and, in the design, the saved pool ("artist picks"). Each needs its own term until one is chosen.
 - "Match" means a lineup artist the visitor already likes, a strong or good link in the "Strong match" and "Good match" bands, and a Last.fm similarity score. The "No Treefort matches yet" message covers both result lists.
 - "Playing Treefort" is both the matches list heading and the badge on any lineup artist in autocomplete, whether or not the visitor has that artist.
 - "Unconfirmed" and "Unverified" are easy to confuse. Unverified belongs to a lineup artist; Unconfirmed belongs to a match and can be caused by Unverified, but the visitor sees only "unconfirmed" on results and only "unverified" on the full lineup page. "Confirmed" is also used for a lineup record whose identity another source has checked.

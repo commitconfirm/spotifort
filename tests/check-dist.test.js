@@ -72,7 +72,7 @@ describe('_headers CSP', () => {
 });
 
 describe('checkAppPages', () => {
-  it('passes when callback.html is the app page and no Phase 1 files ship', () => {
+  it('passes when callback.html is the app page and no old lineup files ship', () => {
     expect(checkAppPages('<html>app</html>', '<html>app</html>', false)).toEqual([]);
   });
   it('flags a missing or different callback page, and leftover lineups/', () => {

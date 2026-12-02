@@ -1,6 +1,6 @@
-// Evaluation aid for docs/evaluation-2.5.md: the contribution decay in src/core/recommend.js compared across values.
+// Evaluation aid: the contribution decay in src/core/recommend.js compared across values.
 //   node scripts/eval-decay.js [decay ...]        (default: 1 0.8 0.7 0.6 0.5)
-// Runs the nine named scenarios of docs/evaluation-2.4.md and seeded synthetic libraries (300 and 1,300 outside
+// Runs nine named scenarios and seeded synthetic libraries (300 and 1,300 outside
 // artists, five seeds each, sampled the same way as scripts/eval-big-library.js) and prints one table per part.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -1,7 +1,6 @@
 // Playlist source: Spotify. Looks up a few tracks for each planned lineup artist and makes a playlist from them.
 // The pure decisions (who gets tracks, which tracks count, how versions collapse, who gets a shared track, batching)
-// live in src/core/playlist.js; this module is the I/O around them. docs/PLAN-2027.md, "Playlist creation", and
-// docs/research/spotify-playlist-live-tests-2026-11.md.
+// live in src/core/playlist.js; this module is the I/O around them.
 //
 // Two routes find an artist's tracks: Search (one request, but it has a small daily quota) and the artist's newest
 // releases (albums, then the tracks of the newest few). Search is tried first for every artist. When Search runs out

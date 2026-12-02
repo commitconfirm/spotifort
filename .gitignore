@@ -28,3 +28,8 @@ debug/
 
 # Raw API responses cached by the lineup pipeline
 .cache/
+
+# Local agent instructions (kept outside this repository)
+CLAUDE.md
+CLAUDE.MD
+CLAUDE.local.md
