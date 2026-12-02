@@ -58,14 +58,19 @@ describe('_headers CSP', () => {
     expect(csp.split(/[\s;]+/)).not.toContain('*');
     expect(csp).not.toMatch(/\*\./);
   });
+  it('has no Google script, frame or style source (the YouTube login is a plain redirect)', () => {
+    expect(csp).not.toContain('accounts.google.com');
+    expect(directive('frame-src')).toEqual([]);
+  });
   it('script-src lists only self and the Cloudflare beacon', () => {
     expect(directive('script-src')).toEqual(["'self'", 'https://static.cloudflareinsights.com/beacon.min.js']);
   });
-  it('connect-src lists only self, Spotify and the Cloudflare beacon report host', () => {
+  it('connect-src lists only self, Spotify, the YouTube Data API and the Cloudflare beacon report host', () => {
     expect(directive('connect-src')).toEqual([
       "'self'",
       'https://api.spotify.com',
       'https://accounts.spotify.com',
+      'https://www.googleapis.com',
       'https://cloudflareinsights.com',
     ]);
   });

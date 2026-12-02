@@ -1,9 +1,12 @@
 // Spotifort main page: bootstrap and orchestration. Three states share this one page:
 //   normal    the finder, "My artists" and the two result lists
 //   shared    a read-only list of someone's picks, when the URL carries a valid #s=... fragment
-//   callback  /callback after the Spotify login (the same page). The login's purpose rides in the OAuth state: a
-//             library login runs the import, a playlist login makes the playlist (once; a reload lands on / and makes
-//             nothing). The normal view shows either way.
+//   callback  /callback after a login (the same page). Spotify answers in the query (?code=); the login's purpose
+//             rides in the OAuth state: a library login runs the import, a playlist login makes the playlist (once; a
+//             reload lands on / and makes nothing). Google answers a YouTube Music login in the fragment
+//             (#access_token=), which is taken and removed from the address bar before anything else runs; then the
+//             YouTube chooser opens. A share link (#s=) carries no OAuth key and is never read as a login. The normal
+//             view shows either way.
 // All decisions live in src/app/state.js (pure, tested); src/ui/* only renders. lineup.json loads up front;
 // similarity.json loads on the first interaction with the search box, or at once when a saved pool exists.
 // "Make a Spotify playlist" (in My artists) opens a panel: intro, then the login, then progress and the outcome.
@@ -15,6 +18,7 @@ import { loadLineup, loadSimilarity } from './data/load.js';
 import { prepareLineup } from './core/lineup-index.js';
 import { prepareSimilarity } from './core/similarity-index.js';
 import { addBatch, clearSource, emptyPool, removeSources } from './core/pool.js';
+import { takeYouTubeCallback } from './youtube-auth.js';
 import { playlistPlan } from './core/playlist.js';
 import { listTags } from './core/recommend.js';
 import { PLATFORM_LABELS } from './core/links.js';
@@ -22,10 +26,12 @@ import {
   MANUAL_SOURCES, addByName, addSuggestion, computeResults, diagnostics, formatCount, importSummaryText, libraryCount, poolChips, resolveName,
   sharePicks, shareUrl, sharedFromHash, suggestions, useRelativeBands, validExamples,
   loginIsDead, playlistFailure, playlistIntro, playlistOutcome, playlistProgressText,
+  expireYouTube, youtubeChooserItems, youtubeFailure, youtubeImportSummary, youtubeProgressText, YOUTUBE_EXPIRED_NOTICE, YOUTUBE_RELOGIN_NOTE,
 } from './app/state.js';
 import { clearAuth, completeAuth, cryptoAvailable, getAccessToken, hasScopes, startAuth, CryptoNotSupportedError, PLAYLIST_SCOPE } from './auth.js';
 import { createApi, spotifySource, SOURCE_ID as SPOTIFY } from './sources/spotify.js';
 import { createPlaylist } from './sources/spotify-playlist.js';
+import { youtubeSource, SOURCE_ID as YOUTUBE } from './sources/youtube.js';
 import { formatDate } from './utils.js';
 import { h, clear, announce } from './ui/dom.js';
 import { createCombobox } from './ui/combobox.js';
@@ -36,6 +42,13 @@ import { copyShareLink } from './ui/share.js';
 import { artistRow } from './ui/rows.js';
 import { renderServicePicker } from './ui/service-picker.js';
 import { renderPlaylistFailure, renderPlaylistIntro, renderPlaylistOutcome, renderPlaylistProgress } from './ui/playlist.js';
+import { chosenPlaylists, renderYouTubeChooser } from './ui/youtube.js';
+
+// A YouTube login's answer may hold the access token in the fragment: read it and clean the address bar first, before
+// anything else on the page runs. Spotify's answer (?code=) is left for handleCallback.
+const IS_CALLBACK = window.location.pathname.replace(/\/$/, '') === '/callback';
+let youtubeCallback = IS_CALLBACK ? takeYouTubeCallback() : null;
+const YOUTUBE_ANSWERED = youtubeCallback !== null;
 
 const YEAR = __FESTIVAL_YEAR__;
 const EXAMPLES = __EXAMPLE_ARTISTS__;
@@ -59,11 +72,24 @@ const el = {
   remember: $('remember-client-id'),
   connectBtn: $('connect-btn'),
   spotifyStatus: $('spotify-status'),
+  youtubeToggle: $('youtube-toggle'),
+  youtubePanel: $('youtube-panel'),
+  youtubeHeading: $('youtube-heading'),
+  youtubeIntro: $('youtube-intro'),
+  youtubeNote: $('youtube-note'),
+  youtubeContinue: $('youtube-continue'),
+  youtubeCancel: $('youtube-cancel'),
+  youtubeChooser: $('youtube-chooser'),
+  youtubeOptions: $('youtube-options'),
+  youtubeNoPlaylists: $('youtube-no-playlists'),
+  youtubeChooserCancel: $('youtube-chooser-cancel'),
+  youtubeStatus: $('youtube-status'),
   genreToggle: $('genre-toggle'),
   genrePanel: $('genre-panel'),
   genreTags: $('genre-tags'),
   genreResults: $('genre-results'),
   pool: $('pool'),
+  poolHeading: $('pool-heading'),
   poolChips: $('pool-chips'),
   poolAdd: $('pool-add'),
   importStatus: $('import-status'),
@@ -105,11 +131,15 @@ const el = {
 };
 
 const store = createStore();
+// YouTube's rules: artists from its API are removed from the saved pool after 30 days unless imported again.
+const saved = expireYouTube(store.loadPool(), store.loadYouTubeImportedAt(), Date.now());
+if (saved.expired) store.savePool(saved.pool);
+if (saved.clearTime) store.clearYouTubeImportedAt();
 const app = {
   lineup: null,
   similarity: null,
   similarityPromise: null,
-  pool: store.loadPool(),
+  pool: saved.pool,
   service: store.loadService(),
   results: null,
   expanded: new Set(),
@@ -118,6 +148,8 @@ const app = {
   playlistBusy: false, // a playlist is being made: two createPlaylist calls at once would make two playlists
   playlistMade: false, // a playlist was made (or may have been) in this visit; memory only, never stored
   playlistVm: null, // the outcome on show, so a service change can redraw its listen links
+  youtubePlaylists: [], // the chooser's options; memory only, never stored
+  youtubeListing: false, // the playlist list is being read
 };
 
 // --- similarity (lazy) ---------------------------------------------------------------------------
@@ -198,12 +230,13 @@ function renderPool() {
     },
     onRemoveLibrary: (sourceId) => {
       setPool(clearSource(app.pool, sourceId));
+      if (sourceId === YOUTUBE) store.clearYouTubeImportedAt();
       el.importStatus.hidden = true;
       renderPool();
-      announce(el.announcer, 'Removed your Spotify library.');
+      announce(el.announcer, sourceId === YOUTUBE ? 'Removed your YouTube Music artists.' : 'Removed your Spotify library.');
       focusAfterRemoval(el.poolChips, 0, el.input);
     },
-    onRefreshLibrary: () => refreshSpotify(),
+    onRefreshLibrary: (sourceId) => (sourceId === YOUTUBE ? refreshYouTube() : refreshSpotify()),
   });
 }
 
@@ -389,10 +422,12 @@ function refreshSpotify() {
   }
 }
 
-function setImportStatus(text, progress) {
+function setImportStatus(text, progress, { action } = {}) {
   el.importStatus.hidden = false;
   clear(el.importStatus);
-  el.importStatus.append(h('p', { text }));
+  const p = h('p', { text });
+  if (action) p.append(' ', h('button', { className: 'link-button', text: action.label, attrs: { type: 'button' }, on: { click: action.onClick } }));
+  el.importStatus.append(p);
   if (progress) el.importStatus.append(h('progress', { attrs: { max: progress.total || 1, value: progress.done, 'aria-hidden': 'true' } }));
   el.pool.hidden = false;
 }
@@ -444,6 +479,144 @@ async function handleCallback() {
   // completeAuth removed the state and cleaned the URL, so this runs once per login: a reload creates nothing.
   if (done.purpose === 'playlist') await runPlaylist();
   else await runImport();
+}
+
+// --- YouTube Music -------------------------------------------------------------------------------
+// Read-only. The panel starts on its intro (what is read, Google's wording, the terms, how to revoke); after the login
+// it shows the chooser (Liked Music plus the visitor's own playlists). Playlist ids, titles and the choice are kept in
+// memory only. The import shares the "My artists" progress line with the Spotify import, and never runs beside it.
+
+function setYouTubePanel(open) {
+  togglePanel(el.youtubeToggle, el.youtubePanel, open);
+}
+
+/** Open the panel on its intro, with an optional note above the Continue button. */
+function openYouTubeIntro({ note = '', focus = false } = {}) {
+  setYouTubePanel(true);
+  el.youtubeIntro.hidden = false;
+  el.youtubeChooser.hidden = true;
+  el.youtubeStatus.textContent = '';
+  el.youtubeNote.textContent = note;
+  if (focus) el.youtubeHeading.focus();
+}
+
+function showYouTubeError(message) {
+  openYouTubeIntro();
+  el.youtubeStatus.textContent = message;
+  el.youtubeStatus.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+function resetYouTubeContinue() {
+  el.youtubeContinue.disabled = false;
+  el.youtubeContinue.textContent = 'Continue to Google';
+}
+
+/** Continue: send the visitor to Google's login (nothing is started while a playlist or an import is running). */
+function connectYouTube() {
+  el.youtubeStatus.textContent = '';
+  if (app.playlistBusy) {
+    showYouTubeError('A playlist is being made. Wait for it to finish, then connect.');
+    return;
+  }
+  if (app.importing) {
+    showYouTubeError('Your library is being read. Wait for it to finish, then connect.');
+    return;
+  }
+  store.savePool(app.pool); // make sure the pool survives the round trip
+  el.youtubeContinue.disabled = true;
+  el.youtubeContinue.textContent = 'Connecting…';
+  try {
+    youtubeSource.connect(); // navigates away
+  } catch (err) {
+    log.error('Could not start the YouTube login:', err.message);
+    resetYouTubeContinue();
+    showYouTubeError(err.message);
+  }
+}
+
+/** With a good token in memory: read the visitor's playlists and show the chooser; otherwise explain and offer a login. */
+async function openYouTubeChooser() {
+  if (app.youtubeListing) return;
+  if (!youtubeSource.isConnected()) {
+    openYouTubeIntro({ note: YOUTUBE_RELOGIN_NOTE, focus: true });
+    return;
+  }
+  app.youtubeListing = true;
+  setYouTubePanel(true);
+  el.youtubeIntro.hidden = true;
+  el.youtubeChooser.hidden = true;
+  el.youtubeStatus.textContent = '';
+  el.youtubeNote.textContent = 'Reading your YouTube playlists…';
+  let playlists;
+  try {
+    playlists = await youtubeSource.listPlaylists();
+  } catch (err) {
+    log.error('Could not list YouTube playlists:', err?.message);
+    if (err?.kind === 'auth') youtubeSource.disconnect();
+    showYouTubeError(youtubeFailure(err).text);
+    return;
+  } finally {
+    app.youtubeListing = false;
+  }
+  el.youtubeNote.textContent = '';
+  app.youtubePlaylists = youtubeChooserItems(playlists);
+  renderYouTubeChooser(el.youtubeOptions, app.youtubePlaylists);
+  el.youtubeNoPlaylists.hidden = app.youtubePlaylists.length > 0;
+  el.youtubeChooser.hidden = false;
+  el.youtubePanel.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  el.youtubeHeading.focus({ preventScroll: true });
+}
+
+function onYouTubeImport(e) {
+  e.preventDefault();
+  if (app.importing || app.playlistBusy) {
+    el.youtubeStatus.textContent = app.playlistBusy ? 'A playlist is being made. Wait for it to finish, then import.' : 'Your library is being read. Wait for it to finish, then import.';
+    return;
+  }
+  const chosen = chosenPlaylists(el.youtubeOptions).map((i) => app.youtubePlaylists[i]).filter(Boolean);
+  setYouTubePanel(false);
+  runYouTubeImport(chosen.map((p) => ({ id: p.id, title: p.title, itemCount: p.count })));
+}
+
+async function runYouTubeImport(playlists) {
+  setImporting(true);
+  ensureSimilarity();
+  renderPool();
+  setImportStatus('Connecting to YouTube…');
+  el.poolHeading.focus(); // the chooser that started this is now hidden
+  try {
+    const r = await youtubeSource.fetchArtists(playlists, (p) => setImportStatus(youtubeProgressText(p), p.total ? p : undefined));
+    setImporting(false);
+    setPool(addBatch(clearSource(app.pool, YOUTUBE), YOUTUBE, r.items));
+    const count = libraryCount(app.pool, YOUTUBE);
+    if (count) store.saveYouTubeImportedAt(Date.now());
+    else store.clearYouTubeImportedAt();
+    setImportStatus(youtubeImportSummary({ ...r, count }));
+  } catch (err) {
+    setImporting(false);
+    log.error('YouTube import failed:', err?.message);
+    if (err?.kind === 'auth') youtubeSource.disconnect();
+    renderPool();
+    const f = youtubeFailure(err);
+    setImportStatus(f.text, undefined, f.reconnect ? { action: { label: 'Connect again', onClick: () => openYouTubeIntro({ focus: true }) } } : {});
+  }
+}
+
+/** "Refresh from YouTube Music": the chooser again while the hour lasts, else explain and offer the login. */
+function refreshYouTube() {
+  if (app.importing) return;
+  if (youtubeSource.isConnected()) openYouTubeChooser();
+  else openYouTubeIntro({ note: YOUTUBE_RELOGIN_NOTE, focus: true });
+}
+
+/** Back from Google on /callback (the fragment was already taken and cleaned at startup). */
+async function handleYouTubeCallback(answer) {
+  if (!youtubeSource.isAvailable()) return;
+  if (!answer.ok) {
+    showYouTubeError(answer.message);
+    return;
+  }
+  await openYouTubeChooser();
 }
 
 // --- playlist ------------------------------------------------------------------------------------
@@ -755,6 +928,15 @@ function forgetEverything() {
   el.importStatus.hidden = true;
   el.shareOutput.hidden = true;
   el.spotifyStatus.textContent = '';
+  youtubeSource.disconnect();
+  app.youtubePlaylists = [];
+  setYouTubePanel(false);
+  el.youtubeIntro.hidden = false;
+  el.youtubeChooser.hidden = true;
+  clear(el.youtubeOptions);
+  el.youtubeNote.textContent = '';
+  el.youtubeStatus.textContent = '';
+  resetYouTubeContinue();
   combobox.clearInput();
   renderServices();
   if (!el.genrePanel.hidden) renderGenrePanel(genreArgs());
@@ -802,6 +984,22 @@ function wireStaticControls() {
     else openGenrePanel({ focus: true });
   });
   el.spotifyForm.addEventListener('submit', onSpotifySubmit);
+  if (youtubeSource.isAvailable()) {
+    el.youtubeToggle.hidden = false;
+    el.youtubeToggle.addEventListener('click', () => {
+      if (el.youtubeToggle.getAttribute('aria-expanded') === 'true') setYouTubePanel(false);
+      else if (youtubeSource.isConnected()) openYouTubeChooser();
+      else openYouTubeIntro({ focus: true });
+    });
+    el.youtubeContinue.addEventListener('click', connectYouTube);
+    for (const b of [el.youtubeCancel, el.youtubeChooserCancel]) {
+      b.addEventListener('click', () => {
+        setYouTubePanel(false);
+        el.youtubeToggle.focus();
+      });
+    }
+    el.youtubeChooser.addEventListener('submit', onYouTubeImport);
+  }
   el.poolAdd.addEventListener('click', () => {
     el.input.focus();
     el.input.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -827,6 +1025,7 @@ function wireStaticControls() {
     if (!e.persisted) return;
     el.connectBtn.disabled = false;
     el.connectBtn.textContent = 'Connect Spotify';
+    resetYouTubeContinue();
     if (!app.playlistBusy) {
       el.playlistContinue.disabled = false;
       el.playlistContinue.textContent = playlistIntro(currentPlan(), { tokenReady: hasScopes(PLAYLIST_SCOPE) }).buttonText;
@@ -866,11 +1065,20 @@ async function start() {
   if (!(await loadData())) return;
   renderExamples();
   renderPool();
-  const isCallback = window.location.pathname.replace(/\/$/, '') === '/callback';
+  // IS_CALLBACK is read at startup: a YouTube answer has already been cleaned from the address bar by now.
+  const isCallback = IS_CALLBACK;
   if (!isCallback && showSharedIfAny()) return;
   if (app.pool.entries.length) ensureSimilarity();
   recompute({ announceChange: false });
-  if (isCallback) await handleCallback();
+  if (saved.expired) showMessage(YOUTUBE_EXPIRED_NOTICE);
+  if (!isCallback) return;
+  if (!YOUTUBE_ANSWERED) {
+    await handleCallback();
+    return;
+  }
+  const answer = youtubeCallback;
+  youtubeCallback = null; // handled once
+  if (answer) await handleYouTubeCallback(answer);
 }
 
 wireStaticControls();
