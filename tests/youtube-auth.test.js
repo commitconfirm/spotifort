@@ -1,16 +1,18 @@
 // The Google login for the YouTube Music import: the login URL, the state round trip and reading the fragment on
 // /callback. No DOM environment: window.location/history, sessionStorage and document are stubbed per test.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import {
   clearYouTubeAuth, getYouTubeToken, isYouTubeCallback, isYouTubeState, parseOAuthFragment, startYouTubeAuth, takeYouTubeCallback, youtubeAuthUrl,
-  LOGIN_MESSAGES, YOUTUBE_SCOPE, YOUTUBE_STATE_KEY,
+  HANDOFF_PROPERTY, LOGIN_MESSAGES, YOUTUBE_SCOPE, YOUTUBE_STATE_KEY,
 } from '../src/youtube-auth.js';
 
 const CLIENT = '123-abc.apps.googleusercontent.com';
 const TOKEN = 'ya29.a0AfB_byC-token_value';
 const NOW = 1_800_000_000_000;
 
-function stubBrowser({ search = '', hash = '' } = {}) {
+function stubBrowser({ search = '', hash = '', handoff } = {}) {
   const store = new Map();
   const sessionStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -26,8 +28,10 @@ function stubBrowser({ search = '', hash = '' } = {}) {
   const replaceState = vi.fn();
   vi.stubGlobal('sessionStorage', sessionStorage);
   vi.stubGlobal('document', document);
-  vi.stubGlobal('window', { location: { search, hash, origin: 'https://spotifort.com', pathname: '/callback' }, history: { replaceState } });
-  return { store, clicked, replaceState };
+  const win = { location: { search, hash, origin: 'https://spotifort.com', pathname: '/callback' }, history: { replaceState } };
+  if (handoff !== undefined) win[HANDOFF_PROPERTY] = handoff;
+  vi.stubGlobal('window', win);
+  return { store, clicked, replaceState, win };
 }
 
 /** Start a login, then come back to /callback with the given fragment (STATE is replaced by the real state). */
@@ -86,6 +90,10 @@ describe('parseOAuthFragment / isYouTubeCallback', () => {
   it('is null for an empty fragment and for a share link, which are never logins', () => {
     for (const hash of ['', '#', '#s=2027.AbC', '#s=access_token', '#foo=bar', null, 5]) expect(parseOAuthFragment(hash)).toBeNull();
     expect(isYouTubeCallback({ search: '', hash: '#s=2027.AbC' })).toBe(false);
+  });
+  it('never takes a Spotify answer (?code= in the query) for YouTube, whatever the fragment holds', () => {
+    expect(isYouTubeCallback({ search: '?code=c&state=abc.library', hash: '#access_token=t&state=x.youtube' })).toBe(false);
+    expect(isYouTubeCallback({ search: '?code=c&state=x.youtube', hash: '' })).toBe(false);
   });
   it('tells a Spotify answer (?code=) from a YouTube one', () => {
     expect(isYouTubeCallback({ search: '?code=c&state=abc.library', hash: '' })).toBe(false);
@@ -171,5 +179,51 @@ describe('takeYouTubeCallback', () => {
     clearYouTubeAuth();
     expect(getYouTubeToken(NOW)).toBeNull();
     expect(back.store.has(YOUTUBE_STATE_KEY)).toBe(false);
+  });
+});
+
+describe('the handoff from public/oauth-handoff.js', () => {
+  const source = readFileSync(new URL('../public/oauth-handoff.js', import.meta.url), 'utf8');
+  /** Run the classic script as a browser would, in its own global scope. */
+  function runHandoff({ pathname = '/callback', search = '', hash = '' } = {}) {
+    const replaceState = vi.fn();
+    const window = { location: { pathname, search, hash }, history: { replaceState } };
+    runInNewContext(source, { window, document: { title: 't' }, URLSearchParams });
+    return { window, replaceState };
+  }
+
+  it('moves an OAuth fragment into memory and drops it from the address bar, keeping path and query', () => {
+    for (const hash of [`#access_token=${TOKEN}&state=x.youtube`, '#error=access_denied&state=x.youtube', '#state=x.youtube']) {
+      const { window, replaceState } = runHandoff({ hash, search: '?a=1' });
+      expect(window[HANDOFF_PROPERTY]).toBe(hash);
+      expect(replaceState).toHaveBeenCalledWith(null, 't', '/callback?a=1');
+    }
+  });
+  it('does nothing for a share link, an empty fragment, another page or a Spotify answer', () => {
+    for (const loc of [
+      { hash: '#s=2027.AbC' },
+      { hash: '' },
+      { hash: '#' },
+      { pathname: '/', hash: `#access_token=${TOKEN}&state=x.youtube` },
+      { search: '?code=c&state=abc.library', hash: `#access_token=${TOKEN}&state=x.youtube` },
+    ]) {
+      const { window, replaceState } = runHandoff(loc);
+      expect(window[HANDOFF_PROPERTY]).toBeUndefined();
+      expect(replaceState).not.toHaveBeenCalled();
+    }
+  });
+  it('takeYouTubeCallback reads the handed-over fragment once and deletes it', () => {
+    const first = stubBrowser();
+    startYouTubeAuth(CLIENT);
+    const state = new URL(first.clicked[0]).searchParams.get('state');
+    const saved = new Map(first.store);
+    const back = stubBrowser({ hash: '', handoff: `#access_token=${TOKEN}&state=${encodeURIComponent(state)}` });
+    for (const [k, v] of saved) back.store.set(k, v);
+    expect(takeYouTubeCallback({ now: NOW })).toEqual({ ok: true });
+    expect(HANDOFF_PROPERTY in back.win).toBe(false);
+    expect(getYouTubeToken(NOW)).toBe(TOKEN);
+  });
+  it('falls back to location.hash when nothing was handed over', () => {
+    expect(roundTrip(`#access_token=${TOKEN}&state=STATE`).result).toEqual({ ok: true });
   });
 });

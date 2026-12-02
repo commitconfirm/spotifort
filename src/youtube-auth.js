@@ -7,7 +7,9 @@
 // OAuth `state` is kept in sessionStorage (this tab) so it survives the redirect; it ends in ".youtube", which says
 // which login came back, and it has its own key, so a YouTube login never disturbs a Spotify one (src/auth.js).
 // The callback is the same /callback page as Spotify: Spotify answers in the query (?code=), Google in the fragment
-// (#access_token=). A share link (#s=...) carries neither OAuth key, so it is never taken for a login.
+// (#access_token=). A share link (#s=...) carries neither OAuth key, so it is never taken for a login. So that no other
+// script (the edge-injected analytics beacon) can read the token from the address bar, public/oauth-handoff.js runs
+// first in <head>, moves the fragment into a window property and cleans the URL; takeYouTubeCallback reads it from there.
 
 import { log } from './log.js';
 import { statesMatch } from './utils.js';
@@ -15,6 +17,8 @@ import { statesMatch } from './utils.js';
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const YOUTUBE_STATE_KEY = 'spotifort_youtube_oauth_state';
+/** Where public/oauth-handoff.js (run first in <head>) leaves the fragment it removed from the address bar. */
+export const HANDOFF_PROPERTY = '__spotifortOAuthFragment';
 const STATE_SUFFIX = '.youtube';
 const OAUTH_KEYS = ['access_token', 'error', 'state'];
 const TOKEN_PATTERN = /^[A-Za-z0-9._~+/=-]{10,4096}$/;
@@ -108,13 +112,28 @@ export function parseOAuthFragment(hash) {
 
 /**
  * Whether a /callback URL is the answer to a YouTube login (not Spotify's ?code= answer, not a share link). Google
- * answers in the fragment; an error that Google might put in the query is recognised by its ".youtube" state.
+ * answers in the fragment; an error that Google might put in the query is recognised by its ".youtube" state. A query
+ * with a `code` is always Spotify's, whatever the fragment holds.
  * @param {{ search?: string, hash?: string }} location
  * @returns {boolean}
  */
 export function isYouTubeCallback({ search = '', hash = '' } = {}) {
+  const query = new URLSearchParams(search);
+  if (query.has('code')) return false;
   if (parseOAuthFragment(hash)) return true;
-  return isYouTubeState(new URLSearchParams(search).get('state'));
+  return isYouTubeState(query.get('state'));
+}
+
+/** The fragment public/oauth-handoff.js took from the address bar (read once), else the current one. */
+function takeFragment() {
+  let handed = null;
+  try {
+    handed = window[HANDOFF_PROPERTY];
+    delete window[HANDOFF_PROPERTY];
+  } catch {
+    // nothing handed over
+  }
+  return typeof handed === 'string' ? handed : window.location.hash;
 }
 
 /** Seconds of life Google gave the token, clamped to a sane range. */
@@ -130,7 +149,8 @@ function lifetimeSeconds(value) {
  * @returns {{ ok: true }|{ ok: false, message: string }|null} null when this URL is not a YouTube login answer
  */
 export function takeYouTubeCallback({ now = Date.now() } = {}) {
-  const { search, hash } = window.location;
+  const { search } = window.location;
+  const hash = takeFragment();
   if (!isYouTubeCallback({ search, hash })) return null;
   // The token must not stay in the address bar (history, shared screens): clean the URL before anything else.
   window.history.replaceState(null, document.title, '/');

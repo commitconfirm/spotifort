@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { checkHtml, checkHeaders, checkAppPages, checkExamples, checkSecrets, checkData, dataSizes, stripComments } from '../scripts/lib/check-dist.js';
+import { checkHtml, checkHeaders, checkAppPages, checkExamples, checkSecrets, checkData, dataSizes, stripComments, checkScriptFiles } from '../scripts/lib/check-dist.js';
 import { BUDGET_LINEUP_GZIP, BUDGET_SIMILARITY_GZIP, GZIP_GUARD_HEADROOM } from '../scripts/lib/constants.js';
 
 const page = (body = '', head = '') =>
@@ -237,5 +237,23 @@ describe('checkHtml and comments', () => {
   });
   it('still ignores a violation inside a properly closed comment', () => {
     expect(checkHtml('p.html', '<!doctype html><!-- <script>x</script> --><p>ok</p>')).toEqual([]);
+  });
+});
+
+describe('checkScriptFiles', () => {
+  it('flags a same-origin script missing from dist/, and ignores bundled ones that exist', () => {
+    const html = '<head><script src="/oauth-handoff.js"></script><script type="module" src="/assets/main-x.js"></script><!-- <script src="/gone.js"></script> --></head>';
+    const have = new Set(['oauth-handoff.js', 'assets/main-x.js']);
+    expect(checkScriptFiles('index.html', html, (p) => have.has(p))).toEqual([]);
+    expect(checkScriptFiles('index.html', html, (p) => p !== 'oauth-handoff.js')).toEqual(['index.html: <script src="/oauth-handoff.js"> is missing from dist/']);
+  });
+});
+
+describe('src/index.html', () => {
+  it('loads the OAuth handoff first, as a classic same-origin script', () => {
+    const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+    const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+    expect(scripts[0]).toBe('<script src="/oauth-handoff.js"></script>'.replace('</script>', ''));
+    expect(html.indexOf('oauth-handoff.js')).toBeLessThan(html.indexOf('<link'));
   });
 });
