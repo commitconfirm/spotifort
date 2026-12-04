@@ -8,8 +8,44 @@ similarity.json: reverse-index cutoff 0.1 (lowest that fits the size budget), 11
 ## Lineup source
 Source this run: the vendor API. 189 performers included.
 Excluded by status (0): none.
-Excluded by tag, not matched against music services (0):
-- none
+Excluded by tag, not matched against music services (37):
+- Adelaide Faith (Storyfort, 🫶 Treefort For Good, Forts)
+- Allie Rowbottom (Storyfort, 🫶 Treefort For Good, Forts)
+- Amanda Giacomini (Yogafort, Forts)
+- Andrew Martin (Storyfort, 🫶 Treefort For Good, Forts)
+- Beth Stuart (Yogafort, Forts)
+- Boise Rock School (🫶 Treefort For Good, Forts, All Ages, Kidfort)
+- Brett Perry & John Michael Schert (Yogafort, Forts)
+- Campfire Music Collective (🫶 Treefort For Good, Forts, Kidfort)
+- Caveh Zahedi (Storyfort, 🫶 Treefort For Good, Forts)
+- Chris Fleming (Comedyfort, Forts)
+- Crystal Moore (Yogafort, Forts)
+- Dan Soder (Comedyfort, Forts)
+- Dance Commander (Yogafort, Forts)
+- Daniel Krafft (Hackfort, Forts)
+- Dirk Manley (Yogafort, Forts)
+- DJ Jesse D (Yogafort, Forts)
+- Dungeons & Drag Queens (Dragfort, Forts)
+- East Forest (Yogafort, Forts)
+- Fluff Hardware (🫶 Treefort For Good, Forts, All Ages, Kidfort)
+- Foothills School of Arts and Sciences (🫶 Treefort For Good, Forts, All Ages, Kidfort)
+- GLOSS HAUS (Dragfort, Forts)
+- Jackie Sorensen (Yogafort, Forts)
+- Jenelle Carberry (Yogafort, Forts)
+- JJQ and Q Brothers (🫶 Treefort For Good, Forts, All Ages, Kidfort)
+- Kim Farbota (Hackfort, Forts)
+- Legendary Papi Juicy & Virgo 007 (Dragfort, Forts)
+- Marisa Radha Weppner (Yogafort, Forts)
+- Masood Ali Khan (Yogafort, Forts)
+- Matt Baker (🫶 Treefort For Good, Forts, All Ages, Kidfort)
+- Nora Lange (Storyfort, 🫶 Treefort For Good, Forts)
+- OmVibe (Yogafort, Forts)
+- POWERS. (Yogafort, Forts)
+- Sarah Wang (Storyfort, 🫶 Treefort For Good, Forts)
+- Shadae Simone (Dragfort, Forts)
+- Sianna Sherman (Yogafort, Forts)
+- Third Seven (Yogafort, Forts)
+- TRICA (🫶 Treefort For Good, Forts, All Ages, Kidfort)
 
 ## Spotify ids by source
 override 4, festival artist link 180, festival album link 2, search 3, none 0
