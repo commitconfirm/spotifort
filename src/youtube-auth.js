@@ -16,6 +16,7 @@ import { statesMatch } from './utils.js';
 
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 export const YOUTUBE_STATE_KEY = 'spotifort_youtube_oauth_state';
 /** Where public/oauth-handoff.js (run first in <head>) leaves the fragment it removed from the address bar. */
 export const HANDOFF_PROPERTY = '__spotifortOAuthFragment';
@@ -205,5 +206,42 @@ export function clearYouTubeAuth() {
     sessionStorage.removeItem(YOUTUBE_STATE_KEY);
   } catch {
     // storage blocked: nothing to clear
+  }
+}
+
+/**
+ * Take back Spotifort's access at Google: POST the in-memory token to Google's revoke endpoint, then forget it. Best
+ * effort: it never throws, and the token is dropped from memory whatever the outcome. With no good token in memory (a
+ * reload, or the hour is up) nothing is sent. The token goes only to oauth2.googleapis.com, in the request body (never
+ * in a URL) and is never logged.
+ *
+ * Google documents this endpoint as supporting JSONP and form posts but not CORS, so a browser may refuse to let the
+ * page read the answer even though the request was sent. That counts as 'unconfirmed', not as a failure.
+ * @param {{ fetch?: typeof fetch, now?: number }} [options]
+ * @returns {Promise<'revoked'|'failed'|'unconfirmed'|'none'>} 'revoked' (Google answered 2xx), 'failed' (Google answered
+ *   with an error), 'unconfirmed' (no readable answer: network or CORS), 'none' (no token, nothing sent)
+ */
+export async function revokeYouTubeToken({ fetch: fetchFn = (...a) => globalThis.fetch(...a), now = Date.now() } = {}) {
+  const token = getYouTubeToken(now);
+  accessToken = null;
+  expiresAt = 0;
+  if (!token) return 'none';
+  try {
+    const res = await fetchFn(GOOGLE_REVOKE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }).toString(),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    if (res.ok) {
+      log.info('YouTube access revoked');
+      return 'revoked';
+    }
+    log.warn('Google did not confirm the revoke, status', res.status);
+    return 'failed';
+  } catch {
+    log.warn('The YouTube revoke gave no readable answer');
+    return 'unconfirmed';
   }
 }

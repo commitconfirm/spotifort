@@ -65,12 +65,13 @@ describe('_headers CSP', () => {
   it('script-src lists only self and the Cloudflare beacon', () => {
     expect(directive('script-src')).toEqual(["'self'", 'https://static.cloudflareinsights.com/beacon.min.js']);
   });
-  it('connect-src lists only self, Spotify, the YouTube Data API and the Cloudflare beacon report host', () => {
+  it('connect-src lists only self, Spotify, the YouTube Data API, Google’s revoke endpoint and the Cloudflare beacon report host', () => {
     expect(directive('connect-src')).toEqual([
       "'self'",
       'https://api.spotify.com',
       'https://accounts.spotify.com',
       'https://www.googleapis.com',
+      'https://oauth2.googleapis.com',
       'https://cloudflareinsights.com',
     ]);
   });
