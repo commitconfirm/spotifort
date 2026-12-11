@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createStore, isValidClientId, isValidService, POOL_KEY, CLIENT_ID_KEY, SERVICE_KEY } from '../src/store.js';
-import { emptyPool, addTyped } from '../src/core/pool.js';
+import { createStore, isValidClientId, isValidService, POOL_KEY, CLIENT_ID_KEY, SERVICE_KEY, YOUTUBE_IMPORTED_KEY } from '../src/store.js';
+import { emptyPool, addTyped, addBatch } from '../src/core/pool.js';
 import * as storeModule from '../src/store.js';
 
 const ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
@@ -106,9 +106,48 @@ describe('service', () => {
   });
 });
 
+describe('YouTube import time', () => {
+  const T = 1_800_000_000_000;
+  it('remembers a valid time in localStorage and reads it back', () => {
+    const local = memStorage();
+    const s = createStore({ local, session: memStorage() });
+    expect(s.loadYouTubeImportedAt()).toBeNull();
+    expect(s.saveYouTubeImportedAt(T)).toBe(true);
+    expect(local.data[YOUTUBE_IMPORTED_KEY]).toBe(String(T));
+    expect(s.loadYouTubeImportedAt()).toBe(T);
+    s.clearYouTubeImportedAt();
+    expect(local.data[YOUTUBE_IMPORTED_KEY]).toBeUndefined();
+    expect(s.loadYouTubeImportedAt()).toBeNull();
+  });
+  it('refuses junk and discards a malformed stored value', () => {
+    const s = createStore({ local: memStorage(), session: memStorage() });
+    for (const bad of [0, -1, 1.5, NaN, '123', null, Number.MAX_VALUE]) expect(s.saveYouTubeImportedAt(bad)).toBe(false);
+    const local = memStorage({ [YOUTUBE_IMPORTED_KEY]: '12abc' });
+    expect(createStore({ local, session: memStorage() }).loadYouTubeImportedAt()).toBeNull();
+    expect(local.data[YOUTUBE_IMPORTED_KEY]).toBeUndefined();
+  });
+  it('keeps the time in memory when storage throws', () => {
+    const s = createStore({ local: throwing(), session: throwing() });
+    s.saveYouTubeImportedAt(T);
+    expect(s.loadYouTubeImportedAt()).toBe(T);
+  });
+  it('a pool saved before YouTube existed loads unchanged, and a YouTube pool round-trips with its source', () => {
+    const old = JSON.stringify({ v: 1, entries: [{ name: 'Alpha', sw: { typed: 1 } }, { name: 'Beta', sw: { spotify: 0.7 }, ids: { spotify: 'abc' } }] });
+    const local = memStorage({ [POOL_KEY]: old });
+    const s = createStore({ local, session: memStorage() });
+    const pool = s.loadPool();
+    expect(pool.entries.map((e) => [e.name, e.sources])).toEqual([['Alpha', ['typed']], ['Beta', ['spotify']]]);
+    expect(s.loadYouTubeImportedAt()).toBeNull();
+    s.savePool(addBatch(pool, 'youtube', [{ name: 'Beta', weight: 0.6 }, { name: 'Gamma', weight: 0.4 }]));
+    const back = s.loadPool();
+    expect(back.entries.find((e) => e.name === 'Beta').sources).toEqual(['spotify', 'youtube']);
+    expect(back.entries.find((e) => e.name === 'Gamma').sourceWeights).toEqual({ youtube: 0.4 });
+  });
+});
+
 describe('forgetAll', () => {
   it('clears every key from both storages', () => {
-    const local = memStorage({ [POOL_KEY]: 'x', [CLIENT_ID_KEY]: ID, [SERVICE_KEY]: 'tidal', other: 'keep' });
+    const local = memStorage({ [POOL_KEY]: 'x', [CLIENT_ID_KEY]: ID, [SERVICE_KEY]: 'tidal', [YOUTUBE_IMPORTED_KEY]: '1800000000000', other: 'keep' });
     const session = memStorage({ [POOL_KEY]: 'x', [CLIENT_ID_KEY]: ID });
     createStore({ local, session }).forgetAll();
     expect(local.data).toEqual({ other: 'keep' });
@@ -121,9 +160,11 @@ describe('forgetAll', () => {
 
 describe('surface', () => {
   it('has no generic setter and nowhere to put a token', () => {
-    expect(Object.keys(storeModule).sort()).toEqual(['CLIENT_ID_KEY', 'DEFAULT_SERVICE', 'POOL_KEY', 'SERVICES', 'SERVICE_KEY', 'createStore', 'isValidClientId', 'isValidService']);
+    expect(Object.keys(storeModule).sort()).toEqual(['CLIENT_ID_KEY', 'DEFAULT_SERVICE', 'POOL_KEY', 'SERVICES', 'SERVICE_KEY', 'YOUTUBE_IMPORTED_KEY', 'createStore', 'isValidClientId', 'isValidService']);
     const s = createStore({ local: memStorage(), session: memStorage() });
-    expect(Object.keys(s).sort()).toEqual(['forgetAll', 'loadClientId', 'loadPool', 'loadService', 'saveClientId', 'savePool', 'saveService']);
+    expect(Object.keys(s).sort()).toEqual([
+      'clearYouTubeImportedAt', 'forgetAll', 'loadClientId', 'loadPool', 'loadService', 'loadYouTubeImportedAt', 'saveClientId', 'savePool', 'saveService', 'saveYouTubeImportedAt',
+    ]);
   });
   it('falls back safely with no injected storages and no browser globals', () => {
     const s = createStore();

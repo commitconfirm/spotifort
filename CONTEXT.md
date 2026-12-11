@@ -45,12 +45,24 @@ A lineup artist the visitor adds by hand from the search box suggestions. It is 
 _Avoid_: Selected artist
 
 **Library import**:
-Reading a visitor's listening library from a streaming service and adding its artists to the pool as one source. Today this is Spotify only.
+Reading a visitor's listening library from a streaming service and adding its artists to the pool as one source. Today this is Spotify and YouTube Music; both can be connected at once, each as its own source.
 _Avoid_: Sync, connect
 
 **Client ID**:
-The visitor's own Spotify developer app identifier, which they bring and paste in so that Spotify access works for them alone.
+The visitor's own Spotify developer app identifier, which they bring and paste in so that Spotify access works for them alone. The YouTube Music import uses one shared, public Google client id instead, which the visitor never sees.
 _Avoid_: API key, Spotify app
+
+**Topic channel**:
+A YouTube channel named "Artist - Topic" that YouTube makes for an artist's songs. In a YouTube Music import it is the only thing that names an artist; the name is the channel title without " - Topic", and items on any other channel are skipped.
+_Avoid_: Artist channel (that is the artist's own channel, which a YouTube Music import does not use)
+
+**Chooser**:
+The list shown after a YouTube Music login: Liked Music, always included, and the visitor's own playlists to tick. What is chosen is never stored.
+_Avoid_: Picker (the genre picker is a different thing)
+
+**YouTube expiry**:
+YouTube Music artists are removed from the saved pool 30 days after their import, as YouTube's rules require, unless the visitor imports again.
+_Avoid_: Timeout, session
 
 **Listen service**:
 The streaming service the visitor says they listen on, which decides which listen link is shown first.
@@ -145,6 +157,7 @@ _Avoid_: Latest albums, new music
 - The **Lineup** has many **Lineup artists**; each has one **Lineup number**.
 - The **Pool** has many artists, each from one or more **Pool sources**; an artist is a lineup artist or an **Outside artist**.
 - A **Library import** is one **Pool source**; a **Typed pick** and a **Picked artist** are the hand-added sources.
+- A YouTube Music import names artists from **Topic channels** only, so its **Matches** are always **Unconfirmed**.
 - Every pool artist that is a lineup artist becomes a **Match**; a **Match** is **Unconfirmed** when it is by name only or the lineup artist is **Unverified**.
 - Every other lineup artist that sounds like pool artists becomes a **Recommendation** with one **Band** and a **Reason**.
 - **Treefort picks** are the **Matches** plus the **Recommendations**; a share link carries them and opens as a **Shared picks view**.
@@ -162,6 +175,7 @@ _Avoid_: Latest albums, new music
 - "Unconfirmed" and "Unverified" are easy to confuse. Unverified belongs to a lineup artist; Unconfirmed belongs to a match and can be caused by Unverified, but the visitor sees only "unconfirmed" on results and only "unverified" on the full lineup page. "Confirmed" is also used for a lineup record whose identity another source has checked.
 - "Pool", "My artists", "my artists pool" and "artist picks" are used for one thing; and "library" means both the whole pool and the imported Spotify source.
 - "Library" for a Spotify import covers Liked Songs, top artists and followed artists, though only the first is a library in Spotify's own sense.
+- "Liked Music" is YouTube Music's list of liked songs; "liked videos" is YouTube's own list, the fallback when Liked Music cannot be read. They overlap but are not the same.
 - "Similar" means any artist Last.fm links to a lineup artist, or only a lineup artist in the `[+]` list. "Similar listeners" covers two internal signals.
 - "Genre" and "tag" are the same thing: the app says genre, the data says tag, and Spotify's own genres are a different, unused thing.
 - "Band" is the recommendation tier here but ordinary speech for a music act; "act" and "band" must not stand in for lineup artist.

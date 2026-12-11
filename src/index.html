@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script src="/oauth-handoff.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Spotifort — Who should you see at Treefort %FESTIVAL_YEAR%?</title>
     <meta name="description" content="Type a few artists you like and see who to catch at %FESTIVAL_NAME% %FESTIVAL_YEAR%. No account needed." />
@@ -60,6 +61,7 @@
 
             <p class="finder-alternatives">
               <button type="button" class="link-button" id="spotify-toggle" aria-expanded="false" aria-controls="spotify-panel">or connect your Spotify library ›</button>
+              <button type="button" class="link-button" id="youtube-toggle" aria-expanded="false" aria-controls="youtube-panel" hidden>or connect your YouTube Music library ›</button>
               <button type="button" class="link-button" id="genre-toggle" aria-expanded="false" aria-controls="genre-panel">or browse by genre ›</button>
             </p>
             <p id="finder-scope" class="finder-scope muted">We asked the internet who sounds like the Treefort lineup and wrote down only that. So no, it hasn’t heard of everyone. Try another name or browse by genre.</p>
@@ -85,6 +87,51 @@
               <p class="browser-note">For best results, open this site in Safari or Chrome, not an in-app browser.</p>
             </section>
 
+            <section id="youtube-panel" class="sub-panel youtube-panel" aria-labelledby="youtube-heading" hidden>
+              <h3 id="youtube-heading" tabindex="-1">Connect your YouTube Music library</h3>
+              <p id="youtube-note" class="spotify-status" role="status"></p>
+              <div id="youtube-intro">
+                <p>
+                  Spotifort can read your <strong>Liked Music</strong>, and any of your own playlists you choose, and add the
+                  artists to <strong>My artists</strong>. Only the artists’ names are kept. Spotifort only reads: it changes
+                  nothing in your YouTube account.
+                </p>
+                <p>
+                  Google’s screen will ask you to let Spotifort “View your YouTube account”. That wording is Google’s; it is the
+                  only permission asked for. It lasts an hour and stays in this tab’s memory.
+                </p>
+                <p class="field-help">
+                  Only songs that YouTube files under an artist (on the artist’s “Topic” channel) name an artist; other videos
+                  are skipped. YouTube gives no artist ids, so lineup matches are by name and marked “unconfirmed”. The artists
+                  are kept on this device for up to 30 days, as YouTube’s rules require, or until you choose Forget my data.
+                </p>
+                <p class="field-help">
+                  This uses the YouTube API Services: by continuing you agree to the
+                  <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>; see also the
+                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.
+                  You can take the permission back at any time in your
+                  <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account permissions</a>.
+                </p>
+                <p class="playlist-buttons">
+                  <button type="button" class="btn btn-primary" id="youtube-continue">Continue to Google</button>
+                  <button type="button" class="link-button" id="youtube-cancel">Cancel</button>
+                </p>
+              </div>
+              <form id="youtube-chooser" class="youtube-chooser" novalidate hidden>
+                <fieldset>
+                  <legend>Choose what to import</legend>
+                  <ul id="youtube-options" class="youtube-options"></ul>
+                </fieldset>
+                <p id="youtube-no-playlists" class="field-help" hidden>You have no playlists of your own on YouTube, so only your Liked Music will be read.</p>
+                <p class="field-help">Spotifort reads at most 5,000 songs from the playlists you choose in one import.</p>
+                <p class="playlist-buttons">
+                  <button type="submit" class="btn btn-primary" id="youtube-import">Import</button>
+                  <button type="button" class="link-button" id="youtube-chooser-cancel">Cancel</button>
+                </p>
+              </form>
+              <p id="youtube-status" class="spotify-status" role="alert"></p>
+            </section>
+
             <section id="genre-panel" class="sub-panel" aria-labelledby="genre-heading" hidden>
               <h3 id="genre-heading">Browse by genre</h3>
               <p class="muted">Pick one or more genres. These are loose matches based on Last.fm tags.</p>
@@ -95,7 +142,7 @@
 
           <section id="pool" class="zine-box pool" aria-labelledby="pool-heading" hidden>
             <div class="pool-head">
-              <h2 id="pool-heading">My artists</h2>
+              <h2 id="pool-heading" tabindex="-1">My artists</h2>
               <button type="button" class="link-button" id="pool-add">+ add</button>
             </div>
             <ul id="pool-chips" class="chip-list" aria-label="Artists you added"></ul>
@@ -159,11 +206,12 @@
           <a href="https://treefortmusicfest.com/" target="_blank" rel="noopener noreferrer" class="partner-link">Treefort Music Fest %FESTIVAL_YEAR%</a>
           <a href="https://developer.spotify.com/documentation/web-api" target="_blank" rel="noopener noreferrer" class="partner-link">Powered by Spotify Web API</a>
         </div>
-        <p class="disclaimer">Not affiliated with, endorsed by, or associated with Treefort Music Fest or Spotify.</p>
+        <p class="disclaimer">Not affiliated with, endorsed by, or associated with Treefort Music Fest, Spotify or YouTube.</p>
         <p class="disclaimer">Use at your own risk — no guarantees of accuracy. <span id="lineup-date"></span></p>
         <p class="disclaimer">Similar-artist data from <a href="https://www.last.fm/" target="_blank" rel="noopener noreferrer">Last.fm</a>.</p>
-        <p class="disclaimer">Privacy: what Spotifort reads from Spotify stays in your browser. It changes nothing in your Spotify account, except to make a playlist when you ask for one. Page visits are counted with <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener noreferrer">Cloudflare Web Analytics</a>, which uses no cookies and does not identify you.</p>
-        <p class="disclaimer">Your artists, your listening service and (if you choose) your Spotify Client ID are remembered on this device only. <button type="button" class="link-button" id="forget-footer">Forget my data</button></p>
+        <p class="disclaimer">Privacy: what Spotifort reads from Spotify and YouTube stays in your browser. It changes nothing in either account, except to make a Spotify playlist when you ask for one. Page visits are counted with <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener noreferrer">Cloudflare Web Analytics</a>, which uses no cookies and does not identify you.</p>
+        <p class="disclaimer">The YouTube Music import uses YouTube API Services: <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> · take back Spotifort’s access in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account permissions</a>.</p>
+        <p class="disclaimer">Your artists (those from YouTube Music for up to 30 days), your listening service and (if you choose) your Spotify Client ID are remembered on this device only. <button type="button" class="link-button" id="forget-footer">Forget my data</button></p>
         <p class="footer-links">
           <a href="/lineup">View full lineup data</a>
           <a href="/why">Why do I need a Client ID?</a>

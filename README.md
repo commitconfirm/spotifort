@@ -18,13 +18,13 @@
 
 ## What Is This?
 
-Spotifort helps you find your acts at [Treefort Music Fest](https://treefortmusicfest.com/) 2027 (March 31 – April 4, Boise, Idaho). Type a few artists you like, no account needed, and it lists who you already like that is playing and recommends other acts on the lineup that sound like them, with a reason for each and a link to listen on Spotify, Apple Music, Tidal or Bandcamp. If you want, connect your Spotify library to add all your artists at once.
+Spotifort helps you find your acts at [Treefort Music Fest](https://treefortmusicfest.com/) 2027 (March 31 – April 4, Boise, Idaho). Type a few artists you like, no account needed, and it lists who you already like that is playing and recommends other acts on the lineup that sound like them, with a reason for each and a link to listen on Spotify, Apple Music, Tidal or Bandcamp. If you want, connect your Spotify or YouTube Music library to add all your artists at once.
 
 ## Privacy First
 
-All processing happens **client-side in your browser**. Spotifort has no backend, no database, no cookies, and no advertising or cross-site tracking. Anonymous, cookieless page-visit counts are collected with Cloudflare Web Analytics. What Spotifort reads from Spotify never leaves your device; the only thing it changes in your Spotify account is to make a playlist when you ask for one. The Spotify access token is held in memory only.
+All processing happens **client-side in your browser**. Spotifort has no backend, no database, no cookies, and no advertising or cross-site tracking. Anonymous, cookieless page-visit counts are collected with Cloudflare Web Analytics. What Spotifort reads from Spotify and YouTube never leaves your device; it changes nothing in either account, except to make a Spotify playlist when you ask for one. The Spotify and Google access tokens are held in memory only.
 
-What is remembered, on your device only (`localStorage`): the artists you added, which listening service you chose, and your Spotify Client ID if you leave "Remember my Client ID on this device" ticked. "Forget my data" clears all of it.
+What is remembered, on your device only (`localStorage`): the artists you added, which listening service you chose, and your Spotify Client ID if you leave "Remember my Client ID on this device" ticked. Artists from YouTube Music are kept with the time of the import and removed after 30 days, as YouTube's rules require; your YouTube playlists themselves are never stored. "Forget my data" clears all of it.
 
 ## How It Works
 
@@ -53,6 +53,12 @@ For the full story on what changed and what Spotifort could be without these res
 - A desktop/laptop computer to create the Developer app (Spotify's dashboard doesn't work on mobile)
 - Once set up, Spotifort works on any device
 
+### Optional: connect YouTube Music
+
+Choose "or connect your YouTube Music library" and continue to Google. There is no setup: Spotifort has one Google login of its own. Google asks you to let Spotifort "View your YouTube account"; Spotifort only reads your Liked Music and any of your own playlists you choose, keeps the artists' names, and changes nothing in your YouTube account. The permission lasts an hour and stays in the tab's memory. Only songs on an artist's "Topic" channel name an artist, and YouTube gives no artist ids, so lineup matches are by name and marked "unconfirmed". One daily allowance of YouTube requests is shared by everyone using Spotifort.
+
+The YouTube Music import uses the YouTube API Services: by using it you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms); see also the [Google Privacy Policy](https://policies.google.com/privacy). You can take Spotifort's access back at any time in your [Google Account permissions](https://myaccount.google.com/permissions).
+
 ## Lineup Data
 
 The Treefort lineup is built ahead of time into static JSON from the [official Treefort website](https://treefortmusicfest.com/lineup/), Spotify, [MusicBrainz](https://musicbrainz.org/) and [Last.fm](https://www.last.fm/) (see Updating Lineup Data below). It may not reflect last-minute changes.
@@ -64,6 +70,7 @@ You can view the full lineup data, with listen links, tags and which matches are
 - Vanilla JavaScript
 - [Vite](https://vitejs.dev/) build tool
 - [Spotify Web API](https://developer.spotify.com/documentation/web-api) with PKCE authentication
+- [YouTube Data API](https://developers.google.com/youtube/v3) (read-only) with the OAuth 2.0 implicit flow, for the YouTube Music import; the public Google client id is in `src/youtube.config.js` (empty hides the feature)
 - Hosted on [Cloudflare Pages](https://pages.cloudflare.com/)
 
 ## Development
@@ -139,7 +146,7 @@ Similar artists, tags and listener counts come from [Last.fm](https://www.last.f
 
 ## Disclaimer
 
-**This project is not affiliated with, endorsed by, or associated with Treefort Music Fest or Spotify.** This is an independent, open-source community tool built by an enthusiast.
+**This project is not affiliated with, endorsed by, or associated with Treefort Music Fest, Spotify or YouTube.** This is an independent, open-source community tool built by an enthusiast.
 
 Use at your own risk. No guarantees of accuracy or availability. Lineup data may not reflect the most current information.
 

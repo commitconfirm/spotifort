@@ -1,4 +1,5 @@
-// Persistence: the artist pool, the Spotify Client ID and the listen-service preference, nothing else. There is deliberately no generic
+// Persistence: the artist pool, the Spotify Client ID, the listen-service preference and the time of the last YouTube
+// Music import (YouTube's rules limit how long its data may be kept), nothing else. There is deliberately no generic
 // set(key, value): access and refresh tokens must never reach storage. Storage objects are injected so this runs
 // (and is tested) without a browser. Every storage call is wrapped: a missing or throwing storage (private mode,
 // blocked site data, quota) degrades to in-memory behaviour for this page load instead of breaking.
@@ -9,6 +10,7 @@ import { deserialise, emptyPool, serialise } from './core/pool.js';
 export const POOL_KEY = 'spotifort:v1:pool';
 export const CLIENT_ID_KEY = 'spotifort:v1:clientId';
 export const SERVICE_KEY = 'spotifort:v1:service';
+export const YOUTUBE_IMPORTED_KEY = 'spotifort:v1:youtubeImportedAt';
 const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/i;
 
 /** Listen services a visitor can choose; the first is the default. Same ids as LISTEN_PLATFORMS in core/links.js. */
@@ -61,6 +63,7 @@ export function createStore(storages = {}) {
   let memClientId = null;
   let memPool = null;
   let memService = null;
+  let memYouTubeImportedAt = null;
 
   const read = (storage, key) => attempt(storage, (s) => s.getItem(key));
   const write = (storage, key, value) => attempt(storage, (s) => (s.setItem(key, value), true)).ok;
@@ -129,16 +132,46 @@ export function createStore(storages = {}) {
       return memService ?? DEFAULT_SERVICE;
     },
 
-    /** Clear the pool, the Client ID and the service preference from both storages and memory. */
+    /**
+     * Remember when the YouTube Music artists in the pool were imported (localStorage, milliseconds since the epoch).
+     * @param {number} time
+     * @returns {boolean} false for a value that is not a positive whole number (nothing is stored)
+     */
+    saveYouTubeImportedAt(time) {
+      if (!Number.isSafeInteger(time) || time <= 0) return false;
+      memYouTubeImportedAt = write(local, YOUTUBE_IMPORTED_KEY, String(time)) ? null : time;
+      return true;
+    },
+
+    /** @returns {number|null} the stored import time; a malformed stored value is discarded */
+    loadYouTubeImportedAt() {
+      const { ok, value } = read(local, YOUTUBE_IMPORTED_KEY);
+      if (ok && value !== null) {
+        const time = /^\d{1,16}$/.test(value) ? Number(value) : NaN;
+        if (Number.isSafeInteger(time) && time > 0) return time;
+        remove(local, YOUTUBE_IMPORTED_KEY);
+      }
+      return memYouTubeImportedAt;
+    },
+
+    /** Forget the YouTube Music import time (its artists were removed from the pool). */
+    clearYouTubeImportedAt() {
+      remove(local, YOUTUBE_IMPORTED_KEY);
+      memYouTubeImportedAt = null;
+    },
+
+    /** Clear the pool, the Client ID, the service preference and the YouTube import time from both storages and memory. */
     forgetAll() {
       for (const storage of [local, session]) {
         remove(storage, POOL_KEY);
         remove(storage, CLIENT_ID_KEY);
         remove(storage, SERVICE_KEY);
+        remove(storage, YOUTUBE_IMPORTED_KEY);
       }
       memClientId = null;
       memPool = null;
       memService = null;
+      memYouTubeImportedAt = null;
     },
   };
 }
