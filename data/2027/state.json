@@ -11,7 +11,156 @@
     "performers": 189,
     "excluded": {
       "byStatus": {},
-      "byTag": []
+      "byTag": [
+        {
+          "name": "Adelaide Faith",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "Allie Rowbottom",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "Amanda Giacomini",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Andrew Martin",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "Beth Stuart",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Boise Rock School",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        },
+        {
+          "name": "Brett Perry & John Michael Schert",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Campfire Music Collective",
+          "tags": ["🫶 Treefort For Good", "Forts", "Kidfort"]
+        },
+        {
+          "name": "Caveh Zahedi",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "Chris Fleming",
+          "tags": ["Comedyfort", "Forts"]
+        },
+        {
+          "name": "Crystal Moore",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Dan Soder",
+          "tags": ["Comedyfort", "Forts"]
+        },
+        {
+          "name": "Dance Commander",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Daniel Krafft",
+          "tags": ["Hackfort", "Forts"]
+        },
+        {
+          "name": "Dirk Manley",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "DJ Jesse D",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Dungeons & Drag Queens",
+          "tags": ["Dragfort", "Forts"]
+        },
+        {
+          "name": "East Forest",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Fluff Hardware",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        },
+        {
+          "name": "Foothills School of Arts and Sciences",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        },
+        {
+          "name": "GLOSS HAUS",
+          "tags": ["Dragfort", "Forts"]
+        },
+        {
+          "name": "Jackie Sorensen",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Jenelle Carberry",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "JJQ and Q Brothers",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        },
+        {
+          "name": "Kim Farbota",
+          "tags": ["Hackfort", "Forts"]
+        },
+        {
+          "name": "Legendary Papi Juicy & Virgo 007",
+          "tags": ["Dragfort", "Forts"]
+        },
+        {
+          "name": "Marisa Radha Weppner",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Masood Ali Khan",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Matt Baker",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        },
+        {
+          "name": "Nora Lange",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "OmVibe",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "POWERS.",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Sarah Wang",
+          "tags": ["Storyfort", "🫶 Treefort For Good", "Forts"]
+        },
+        {
+          "name": "Shadae Simone",
+          "tags": ["Dragfort", "Forts"]
+        },
+        {
+          "name": "Sianna Sherman",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "Third Seven",
+          "tags": ["Yogafort", "Forts"]
+        },
+        {
+          "name": "TRICA",
+          "tags": ["🫶 Treefort For Good", "Forts", "All Ages", "Kidfort"]
+        }
+      ]
     }
   },
   "schedule": {
