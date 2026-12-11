@@ -4,7 +4,15 @@
 
 export const PLATFORMS = ['spotify', 'appleMusic', 'tidal', 'deezer', 'bandcamp', 'youtube', 'soundcloud', 'lastfm'];
 
+// Platforms that exist only as listen links the app derives or generates; they are never stored in the data
+// files, so they are not in PLATFORMS (the pipeline and check-dist reject them as a stored link).
+const DERIVED_PLATFORMS = ['youtubeMusic'];
+
+// music.youtube.com is accepted only for an artist channel page or the search page.
+const YT_MUSIC_CHANNEL = /^\/channel\/UC[A-Za-z0-9_-]{22}$/;
+
 const EXACT_HOSTS = {
+  youtubeMusic: ['music.youtube.com'],
   spotify: ['open.spotify.com'],
   appleMusic: ['music.apple.com'],
   tidal: ['tidal.com', 'listen.tidal.com'],
@@ -40,7 +48,7 @@ export function isAllowedHost(platform, host) {
  * @returns {string|null} the cleaned https URL, or null if it must not be stored or rendered
  */
 export function cleanPlatformUrl(platform, url) {
-  if (typeof url !== 'string' || !PLATFORMS.includes(platform)) return null;
+  if (typeof url !== 'string' || !(PLATFORMS.includes(platform) || DERIVED_PLATFORMS.includes(platform))) return null;
   let u;
   try {
     u = new URL(url.trim());
@@ -51,6 +59,12 @@ export function cleanPlatformUrl(platform, url) {
   if (u.username || u.password || u.port) return null;
   if (!isAllowedHost(platform, u.hostname)) return null;
   if (platform === 'bandcamp' && u.hostname === BANDCAMP_SEARCH_HOST && u.pathname !== '/search') return null;
+  if (platform === 'youtubeMusic') {
+    // Only an artist's channel page or the search page; nothing else on music.youtube.com.
+    if (!YT_MUSIC_CHANNEL.test(u.pathname) && u.pathname !== '/search') return null;
+    u.hash = '';
+    return u.href;
+  }
   if (NEEDS_PATH.has(platform) && (u.pathname === '/' || u.pathname === '')) return null;
   u.hash = '';
   return u.href;
@@ -62,21 +76,42 @@ export function cleanPlatformUrl(platform, url) {
  * @returns {boolean}
  */
 export function isAllowedUrlForAnyPlatform(url) {
-  return PLATFORMS.some((p) => cleanPlatformUrl(p, url) !== null);
+  return [...PLATFORMS, ...DERIVED_PLATFORMS].some((p) => cleanPlatformUrl(p, url) !== null);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Listen links
 
 /** Fixed display order of listen platforms. */
-export const LISTEN_PLATFORMS = ['spotify', 'appleMusic', 'tidal', 'bandcamp'];
+export const LISTEN_PLATFORMS = ['spotify', 'appleMusic', 'youtubeMusic', 'tidal', 'bandcamp'];
 
-export const PLATFORM_LABELS = { spotify: 'Spotify', appleMusic: 'Apple Music', tidal: 'Tidal', bandcamp: 'Bandcamp' };
+export const PLATFORM_LABELS = { spotify: 'Spotify', appleMusic: 'Apple Music', youtubeMusic: 'YouTube Music', tidal: 'Tidal', bandcamp: 'Bandcamp' };
+
+const YT_CHANNEL_PATH = /^\/channel\/(UC[A-Za-z0-9_-]{22})(?:\/|$)/;
+
+/**
+ * The YouTube Music page for an artist, derived from the verified youtube.com link when that is a channel page
+ * (`/channel/UC` + 22 characters); handle, user and custom URLs cannot be mapped, so they give null.
+ * @param {unknown} youtubeUrl the artist's `links.youtube`
+ * @returns {string|null}
+ */
+export function youtubeMusicUrl(youtubeUrl) {
+  const clean = cleanPlatformUrl('youtube', youtubeUrl);
+  if (!clean) return null;
+  const m = YT_CHANNEL_PATH.exec(new URL(clean).pathname);
+  return m ? cleanPlatformUrl('youtubeMusic', `https://music.youtube.com/channel/${m[1]}`) : null;
+}
+
+/** The stored or derived verified link for a listen platform, or null. */
+function verifiedLink(platform, links) {
+  return platform === 'youtubeMusic' ? youtubeMusicUrl(links.youtube) : cleanPlatformUrl(platform, links[platform]);
+}
 
 const SEARCH_URLS = {
   spotify: (q) => `https://open.spotify.com/search/${q}`,
   appleMusic: (q) => `https://music.apple.com/us/search?term=${q}`,
   tidal: (q) => `https://tidal.com/search?q=${q}`,
+  youtubeMusic: (q) => `https://music.youtube.com/search?q=${q}`,
   bandcamp: (q) => `https://bandcamp.com/search?q=${q}&item_type=b`,
 };
 
@@ -94,8 +129,8 @@ export function searchUrl(platform, name) {
 }
 
 /**
- * Listen links for a lineup artist, in the fixed order Spotify, Apple Music, Tidal, Bandcamp.
- * A verified link from `artist.links` is used when it passes the allow-list (`kind: 'verified'`); otherwise a
+ * Listen links for a lineup artist, in the fixed order Spotify, Apple Music, YouTube Music, Tidal, Bandcamp.
+ * A verified link from `artist.links` (for YouTube Music, derived from `links.youtube`) is used when it passes the allow-list (`kind: 'verified'`); otherwise a
  * generated search URL (`kind: 'search'`). Every returned URL is https and on the allow-list.
  * @param {{ name?: string, links?: Record<string, unknown> }} artist
  * @returns {{ platform: string, label: string, url: string, kind: 'verified'|'search' }[]}
@@ -104,7 +139,7 @@ export function listenLinks(artist) {
   const out = [];
   const links = artist && typeof artist.links === 'object' && artist.links ? artist.links : {};
   for (const platform of LISTEN_PLATFORMS) {
-    const verified = cleanPlatformUrl(platform, links[platform]);
+    const verified = verifiedLink(platform, links);
     if (verified) {
       out.push({ platform, label: PLATFORM_LABELS[platform], url: verified, kind: 'verified' });
       continue;

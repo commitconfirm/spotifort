@@ -14,7 +14,7 @@ export const YOUTUBE_IMPORTED_KEY = 'spotifort:v1:youtubeImportedAt';
 const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/i;
 
 /** Listen services a visitor can choose; the first is the default. Same ids as LISTEN_PLATFORMS in core/links.js. */
-export const SERVICES = ['spotify', 'appleMusic', 'tidal', 'bandcamp'];
+export const SERVICES = ['spotify', 'appleMusic', 'youtubeMusic', 'tidal', 'bandcamp'];
 export const DEFAULT_SERVICE = 'spotify';
 
 /**

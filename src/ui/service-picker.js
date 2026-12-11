@@ -1,4 +1,4 @@
-// "I listen on: Spotify / Apple Music / Tidal / Bandcamp" as a radio group inside a <fieldset>.
+// "I listen on: Spotify / Apple Music / YouTube Music / Tidal / Bandcamp" as a radio group inside a <fieldset>.
 
 import { SERVICES } from '../store.js';
 import { PLATFORM_LABELS } from '../core/links.js';
