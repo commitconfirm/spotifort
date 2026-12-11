@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spotifort.com">spotifort.com</a> · <a href="https://spotifort.com/setup">Setup Guide</a> · <a href="https://spotifort.com/lineup">Full Lineup</a> · <a href="https://spotifort.com/why">Why Client ID?</a>
+  <a href="https://spotifort.com">spotifort.com</a> · <a href="https://spotifort.com/setup">Setup Guide</a> · <a href="https://spotifort.com/lineup">Full Lineup</a> · <a href="https://spotifort.com/why">Why Client ID?</a> · <a href="https://spotifort.com/privacy">Privacy Policy</a>
 </p>
 
 ---
