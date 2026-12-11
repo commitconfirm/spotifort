@@ -538,6 +538,21 @@ export const YOUTUBE_MAX_AGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const YOUTUBE_EXPIRED_NOTICE = 'Your YouTube Music artists were removed after 30 days, as YouTube’s rules require. Connect again to refresh them.';
+export const YOUTUBE_REVOKED_NOTE = 'Spotifort’s access to your YouTube account was taken back.';
+export const YOUTUBE_REVOKE_FAILED_NOTE = 'Google would not confirm that Spotifort’s access was taken back. You can do it in your Google Account permissions.';
+
+/**
+ * What to add to a "removed" message once the revoke has finished. Only a confirmed revoke (and a refusal worth acting
+ * on) says anything: with no token in memory, or no readable answer, the page says nothing new.
+ * @param {'revoked'|'failed'|'unconfirmed'|'none'} outcome
+ * @returns {string} '' or a sentence
+ */
+export function youtubeRevokeNote(outcome) {
+  if (outcome === 'revoked') return YOUTUBE_REVOKED_NOTE;
+  if (outcome === 'failed') return YOUTUBE_REVOKE_FAILED_NOTE;
+  return '';
+}
+
 export const YOUTUBE_RELOGIN_NOTE = 'Google’s permission lasts an hour, and it has run out. Continue to ask Google again, then choose what to import.';
 
 /**

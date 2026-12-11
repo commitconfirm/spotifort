@@ -57,7 +57,7 @@ For the full story on what changed and what Spotifort could be without these res
 
 Choose "or connect your YouTube Music library" and continue to Google. There is no setup: Spotifort has one Google login of its own. Google asks you to let Spotifort "View your YouTube account"; Spotifort only reads your Liked Music and any of your own playlists you choose, keeps the artists' names, and changes nothing in your YouTube account. The permission lasts an hour and stays in the tab's memory. Only songs on an artist's "Topic" channel name an artist, and YouTube gives no artist ids, so lineup matches are by name and marked "unconfirmed". One daily allowance of YouTube requests is shared by everyone using Spotifort.
 
-The YouTube Music import uses the YouTube API Services: by using it you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms); see also the [Google Privacy Policy](https://policies.google.com/privacy). You can take Spotifort's access back at any time in your [Google Account permissions](https://myaccount.google.com/permissions).
+The YouTube Music import uses the YouTube API Services: by using it you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms); see also the [Google Privacy Policy](https://policies.google.com/privacy). Removing your YouTube Music artists or using "Forget my data" also asks Google to revoke Spotifort's access when the token is still in memory; you can take Spotifort's access back at any time in your [Google Account permissions](https://myaccount.google.com/permissions).
 
 ## Lineup Data
 

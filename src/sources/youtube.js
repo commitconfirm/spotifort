@@ -12,7 +12,7 @@
 // takes an injected fetch and sleep and is unit tested without a network (tests/youtube-source.test.js). The bearer
 // token is only ever sent to https://www.googleapis.com/youtube/.
 
-import { clearYouTubeAuth, getYouTubeToken, startYouTubeAuth } from '../youtube-auth.js';
+import { clearYouTubeAuth, getYouTubeToken, revokeYouTubeToken, startYouTubeAuth } from '../youtube-auth.js';
 import { YOUTUBE_CLIENT_ID } from '../youtube.config.js';
 import { likedSongsWeight } from '../core/pool.js';
 import { normalizeName } from '../core/normalize.js';
@@ -329,6 +329,8 @@ export const youtubeSource = {
   isConnected: () => Boolean(getYouTubeToken()),
   /** Forget the token (after a 401). */
   disconnect: () => clearYouTubeAuth(),
+  /** Take back Spotifort's access at Google (best effort, never rejects); the token is forgotten either way. */
+  revoke: () => revokeYouTubeToken(),
   /** @returns {Promise<{ id: string, title: string, itemCount: number }[]>} */
   listPlaylists() {
     const token = getYouTubeToken();

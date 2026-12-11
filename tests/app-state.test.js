@@ -621,3 +621,13 @@ describe('YouTube Music', () => {
     }
   });
 });
+
+describe('youtubeRevokeNote', () => {
+  it('says something only for a confirmed revoke or a refusal', async () => {
+    const { youtubeRevokeNote, YOUTUBE_REVOKED_NOTE, YOUTUBE_REVOKE_FAILED_NOTE } = await import('../src/app/state.js');
+    expect(youtubeRevokeNote('revoked')).toBe(YOUTUBE_REVOKED_NOTE);
+    expect(youtubeRevokeNote('failed')).toBe(YOUTUBE_REVOKE_FAILED_NOTE);
+    expect(youtubeRevokeNote('unconfirmed')).toBe('');
+    expect(youtubeRevokeNote('none')).toBe('');
+  });
+});

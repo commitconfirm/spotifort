@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import {
-  clearYouTubeAuth, getYouTubeToken, isYouTubeCallback, isYouTubeState, parseOAuthFragment, startYouTubeAuth, takeYouTubeCallback, youtubeAuthUrl,
+  clearYouTubeAuth, getYouTubeToken, revokeYouTubeToken, isYouTubeCallback, isYouTubeState, parseOAuthFragment, startYouTubeAuth, takeYouTubeCallback, youtubeAuthUrl,
   HANDOFF_PROPERTY, LOGIN_MESSAGES, YOUTUBE_SCOPE, YOUTUBE_STATE_KEY,
 } from '../src/youtube-auth.js';
 
@@ -225,5 +225,53 @@ describe('the handoff from public/oauth-handoff.js', () => {
   });
   it('falls back to location.hash when nothing was handed over', () => {
     expect(roundTrip(`#access_token=${TOKEN}&state=STATE`).result).toEqual({ ok: true });
+  });
+});
+
+describe('revokeYouTubeToken', () => {
+  const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+  const login = () => roundTrip(`#access_token=${TOKEN}&expires_in=3600&state=STATE`);
+  const answer = (ok, status = ok ? 200 : 400) => vi.fn(async () => ({ ok, status }));
+
+  it('posts the token form-encoded in the body to Google, and forgets it', async () => {
+    login();
+    const fetchFn = answer(true);
+    expect(await revokeYouTubeToken({ fetch: fetchFn, now: NOW })).toBe('revoked');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(REVOKE_URL);
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(init.body).toBe(`token=${encodeURIComponent(TOKEN)}`);
+    expect(url).not.toContain(TOKEN);
+    expect(getYouTubeToken(NOW)).toBeNull();
+  });
+  it('sends nothing without a token, or with an expired one', async () => {
+    const fetchFn = answer(true);
+    expect(await revokeYouTubeToken({ fetch: fetchFn, now: NOW })).toBe('none');
+    login();
+    expect(await revokeYouTubeToken({ fetch: fetchFn, now: NOW + 2 * 3600 * 1000 })).toBe('none');
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(getYouTubeToken(NOW)).toBeNull();
+  });
+  it('forgets the token when Google refuses', async () => {
+    login();
+    expect(await revokeYouTubeToken({ fetch: answer(false), now: NOW })).toBe('failed');
+    expect(getYouTubeToken(NOW)).toBeNull();
+  });
+  it('treats a rejected fetch (network or CORS) as unconfirmed, does not throw, and forgets the token', async () => {
+    login();
+    const fetchFn = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    await expect(revokeYouTubeToken({ fetch: fetchFn, now: NOW })).resolves.toBe('unconfirmed');
+    expect(getYouTubeToken(NOW)).toBeNull();
+  });
+  it('drops the token at once, before the request has finished', async () => {
+    login();
+    let release;
+    const fetchFn = vi.fn(() => new Promise((r) => { release = r; }));
+    const pending = revokeYouTubeToken({ fetch: fetchFn, now: NOW });
+    expect(getYouTubeToken(NOW)).toBeNull();
+    release({ ok: true });
+    expect(await pending).toBe('revoked');
   });
 });

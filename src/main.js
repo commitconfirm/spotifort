@@ -26,7 +26,7 @@ import {
   MANUAL_SOURCES, addByName, addSuggestion, computeResults, diagnostics, formatCount, importSummaryText, libraryCount, poolChips, resolveName,
   sharePicks, shareUrl, sharedFromHash, suggestions, useRelativeBands, validExamples,
   loginIsDead, playlistFailure, playlistIntro, playlistOutcome, playlistProgressText,
-  expireYouTube, youtubeChooserItems, youtubeFailure, youtubeImportSummary, youtubeProgressText, YOUTUBE_EXPIRED_NOTICE, YOUTUBE_RELOGIN_NOTE,
+  expireYouTube, youtubeChooserItems, youtubeFailure, youtubeImportSummary, youtubeProgressText, YOUTUBE_EXPIRED_NOTICE, YOUTUBE_RELOGIN_NOTE, youtubeRevokeNote,
 } from './app/state.js';
 import { clearAuth, completeAuth, cryptoAvailable, getAccessToken, hasScopes, startAuth, CryptoNotSupportedError, PLAYLIST_SCOPE } from './auth.js';
 import { createApi, spotifySource, SOURCE_ID as SPOTIFY } from './sources/spotify.js';
@@ -231,12 +231,16 @@ function renderPool() {
     },
     onRemoveLibrary: (sourceId) => {
       app.importGen++;
+      // Best effort: the data below is removed whatever happens at Google.
+      const revoked = sourceId === YOUTUBE ? revokeYouTube() : null;
       setPool(clearSource(app.pool, sourceId));
       if (sourceId === YOUTUBE) store.clearYouTubeImportedAt();
       el.importStatus.hidden = true;
       renderPool();
-      announce(el.announcer, sourceId === YOUTUBE ? 'Removed your YouTube Music artists.' : 'Removed your Spotify library.');
+      const removed = sourceId === YOUTUBE ? 'Removed your YouTube Music artists.' : 'Removed your Spotify library.';
+      announce(el.announcer, removed);
       focusAfterRemoval(el.poolChips, 0, el.input);
+      revoked?.then((note) => note && announce(el.announcer, `${removed} ${note}`));
     },
     onRefreshLibrary: (sourceId) => (sourceId === YOUTUBE ? refreshYouTube() : refreshSpotify()),
   });
@@ -911,6 +915,15 @@ function showNormal({ focus = false } = {}) {
 
 // --- forget --------------------------------------------------------------------------------------
 
+/**
+ * Start taking back Spotifort's access at Google. The token is captured and cleared at once; the answer is awaited
+ * by nobody's data removal. Resolves to the sentence to show, or '' (never rejects).
+ * @returns {Promise<string>}
+ */
+function revokeYouTube() {
+  return youtubeSource.revoke().then(youtubeRevokeNote, () => '');
+}
+
 function forgetEverything() {
   if (app.playlistBusy) return; // the buttons are disabled meanwhile: clearing the login would not stop the playlist
   setPlaylistPanel(false);
@@ -928,6 +941,7 @@ function forgetEverything() {
   el.playlistRemember.checked = true;
   app.playlistMade = false;
   app.importGen++; // an import still running is discarded when it ends
+  const revoked = revokeYouTube(); // before the token is dropped below; best effort
   store.forgetAll();
   clearAuth();
   app.service = DEFAULT_SERVICE;
@@ -955,7 +969,11 @@ function forgetEverything() {
   if (window.location.hash) window.history.replaceState(null, document.title, window.location.pathname);
   showNormal();
   setPool(emptyPool(), { save: false, announceChange: false });
-  showMessage('Done. Everything this site remembered on this device has been cleared.');
+  const doneText = 'Done. Everything this site remembered on this device has been cleared.';
+  showMessage(doneText);
+  revoked.then((note) => {
+    if (note && el.message.textContent === doneText) showMessage(`${doneText} ${note}`);
+  });
   el.input.focus();
 }
 
