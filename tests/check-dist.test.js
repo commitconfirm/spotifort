@@ -252,7 +252,7 @@ describe('checkScriptFiles', () => {
 describe('src/index.html', () => {
   it('loads the OAuth handoff first, as a classic same-origin script', () => {
     const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
-    const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+    const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
     expect(scripts[0]).toBe('<script src="/oauth-handoff.js"></script>'.replace('</script>', ''));
     expect(html.indexOf('oauth-handoff.js')).toBeLessThan(html.indexOf('<link'));
   });
