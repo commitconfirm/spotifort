@@ -80,8 +80,8 @@ describe('pool', () => {
 });
 
 describe('service', () => {
-  it('accepts only the four known services', () => {
-    for (const ok of ['spotify', 'appleMusic', 'tidal', 'bandcamp']) expect(isValidService(ok)).toBe(true);
+  it('accepts only the five known services', () => {
+    for (const ok of ['spotify', 'appleMusic', 'youtubeMusic', 'tidal', 'bandcamp']) expect(isValidService(ok)).toBe(true);
     for (const bad of ['deezer', 'Spotify', '', null, 5, 'lastfm', '__proto__']) expect(isValidService(bad)).toBe(false);
   });
   it('defaults to spotify, remembers a valid choice in localStorage, refuses junk', () => {
@@ -91,6 +91,9 @@ describe('service', () => {
     expect(s.saveService('tidal')).toBe(true);
     expect(local.data[SERVICE_KEY]).toBe('tidal');
     expect(s.loadService()).toBe('tidal');
+    expect(s.saveService('youtubeMusic')).toBe(true);
+    expect(createStore({ local, session: memStorage() }).loadService()).toBe('youtubeMusic');
+    expect(s.saveService('tidal')).toBe(true);
     expect(s.saveService('<img>')).toBe(false);
     expect(s.loadService()).toBe('tidal');
   });

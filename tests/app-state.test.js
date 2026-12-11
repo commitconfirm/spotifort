@@ -148,7 +148,7 @@ describe('listen links', () => {
     const a = lineup.byN(1);
     const sp = listenFor(a, 'spotify');
     expect(sp.primary).toMatchObject({ platform: 'spotify', kind: 'verified', text: 'Listen', url: 'https://open.spotify.com/artist/sp1' });
-    expect(sp.others.map((l) => l.text)).toEqual(['Search on Apple Music', 'Listen on Tidal', 'Search on Bandcamp']);
+    expect(sp.others.map((l) => l.text)).toEqual(['Search on Apple Music', 'Search on YouTube Music', 'Listen on Tidal', 'Search on Bandcamp']);
     const bc = listenFor(a, 'bandcamp');
     expect(bc.primary).toMatchObject({ kind: 'search', text: 'Search on Bandcamp' });
     expect(bc.primary.url).toBe('https://bandcamp.com/search?q=Alpha&item_type=b');
